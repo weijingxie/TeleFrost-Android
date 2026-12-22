@@ -8783,7 +8783,12 @@ public class Theme {
                 return animatingColors.valueAt(index);
             }
         }
-        return getColorFromTable(currentColors, key, isDefault);
+        int result = getColorFromTable(currentColors, key, isDefault);
+        // [CUSTOM-HOOK-START: frosted glass theme color interception]
+        Integer customColor = org.telegram.messenger.CustomHookBridge.getThemeHook().overrideThemeColor(key, result);
+        if (customColor != null) return customColor;
+        // [CUSTOM-HOOK-END]
+        return result;
     }
 
     /**

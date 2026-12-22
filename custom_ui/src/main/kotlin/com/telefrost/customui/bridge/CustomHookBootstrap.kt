@@ -4,6 +4,9 @@ import android.app.Application
 import com.telefrost.customui.config.ConfigRepository
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
+import com.telefrost.customui.skin.FrostThemeInterceptor
+import com.telefrost.customui.skin.SkinDebugReceiver
+import com.telefrost.customui.skin.WallpaperCacheManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,8 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Process-wide bootstrap invoked once from :app_frost's ApplicationLoaderImpl.onCreate().
- * Initializes DataStore persistence, maintains non-blocking in-memory config snapshots for
- * UI-thread hooks, and binds :custom_ui delegates into :TMessagesProj's CustomHookBridge.
+ * Initializes DataStore persistence, wallpaper cache & frosted theme engine, and binds
+ * :custom_ui delegates into :TMessagesProj's CustomHookBridge.
  */
 object CustomHookBootstrap {
 
@@ -26,6 +29,12 @@ object CustomHookBootstrap {
 
     @Volatile
     private var repository: ConfigRepository? = null
+
+    @Volatile
+    private var wallpaperCache: WallpaperCacheManager? = null
+
+    @Volatile
+    private var themeInterceptor: FrostThemeInterceptor? = null
 
     private val _skinConfig = MutableStateFlow(SkinConfig())
     val skinConfig: StateFlow<SkinConfig> = _skinConfig.asStateFlow()
@@ -42,9 +51,21 @@ object CustomHookBootstrap {
         val repo = ConfigRepository.create(application)
         repository = repo
 
+        val cache = WallpaperCacheManager(application.applicationContext)
+        wallpaperCache = cache
+
+        val interceptor = FrostThemeInterceptor(cache)
+        themeInterceptor = interceptor
+
+        var firstSkinEmission = true
         scope.launch {
             repo.skinConfigFlow.collect { config ->
                 _skinConfig.value = config
+                interceptor.onSkinConfigUpdated(
+                    skin = config,
+                    triggerNativeRefresh = !firstSkinEmission
+                )
+                firstSkinEmission = false
             }
         }
         scope.launch {
@@ -55,16 +76,16 @@ object CustomHookBootstrap {
 
         val appLifecycleDelegate = object : CustomHookBridge.AppLifecycleDelegate {
             override fun onAppCreated(app: Application) {
-                // Reserved for post-super.onCreate hooks in later stages.
+                SkinDebugReceiver.registerIfDebug(app.applicationContext, repo, scope)
             }
 
             override fun isInitialized(): Boolean = installed.get()
         }
 
-        // Stage 1 wires app lifecycle; Stages 2-4 attach theme, navigation, filter, translation & bot UI delegates.
+        // Stage 2 activates ThemeHookDelegate alongside AppLifecycleDelegate.
         CustomHookBridge.register(
             appLifecycleDelegate,
-            null,
+            interceptor,
             null,
             null,
             null,
@@ -81,6 +102,10 @@ object CustomHookBootstrap {
             "CustomHookBootstrap.install(application) must be called before accessing ConfigRepository."
         }
     }
+
+    fun getWallpaperCache(): WallpaperCacheManager? = wallpaperCache
+
+    fun getThemeInterceptor(): FrostThemeInterceptor? = themeInterceptor
 
     fun currentSkinConfig(): SkinConfig = _skinConfig.value
 

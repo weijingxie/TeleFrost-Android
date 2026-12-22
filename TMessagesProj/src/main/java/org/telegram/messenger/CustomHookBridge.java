@@ -2,6 +2,8 @@ package org.telegram.messenger;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
@@ -34,6 +36,14 @@ public final class CustomHookBridge {
         void attachRootWallpaper(@NonNull Activity activity, @NonNull ViewGroup rootContainer);
 
         void onDayNightChanged(boolean isDark);
+
+        default void onActivityDestroyed(@NonNull Activity activity) {
+        }
+
+        @Nullable
+        default Drawable resolveChatBackgroundDrawable(@NonNull Context context) {
+            return null;
+        }
     }
 
     public interface NavigationShellDelegate {

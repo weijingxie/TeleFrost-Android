@@ -45639,8 +45639,11 @@ public class ChatActivity extends BaseFragment implements
         }
         if (contentView.getBackgroundImage() == null || AndroidUtilities.isTablet()) {
             // compact mode starts with its plain background, a chat drawn by the pull-down transition never swaps it in
-            final Drawable drawable = isCompactMode() ? contentView.getCompactBackground() : Theme.getCachedWallpaper();
-            contentView.setBackgroundImage(drawable, !isCompactMode() && Theme.isWallpaperMotion());
+            // [CUSTOM-HOOK-START: global frosted wallpaper continuation in ChatActivity]
+            final Drawable customBg = (!isCompactMode() && getContext() != null) ? org.telegram.messenger.CustomHookBridge.getThemeHook().resolveChatBackgroundDrawable(getContext()) : null;
+            final Drawable drawable = customBg != null ? customBg : (isCompactMode() ? contentView.getCompactBackground() : Theme.getCachedWallpaper());
+            contentView.setBackgroundImage(drawable, customBg == null && !isCompactMode() && Theme.isWallpaperMotion());
+            // [CUSTOM-HOOK-END]
         }
     }
 

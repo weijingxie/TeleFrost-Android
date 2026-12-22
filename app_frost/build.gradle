@@ -87,6 +87,9 @@ android {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23'
+                if ("true".equalsIgnoreCase(resolveFrostProp("FROST_USE_CCACHE", "false"))) {
+                    arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                }
                 targets 'tmessages.49', 'twidget'
             }
         }

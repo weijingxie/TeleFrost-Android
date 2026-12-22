@@ -8,42 +8,55 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.telefrost.customui.bridge.CustomHookBootstrap
 
 private val DefaultFrostBlue = Color(0xFF4A90E2)
 
-private val FrostLightColorScheme = lightColorScheme(
-    primary = DefaultFrostBlue,
-    onPrimary = Color.White,
-    surface = Color(0xFFF6F9FC),
-    background = Color.Transparent
-)
-
-private val FrostDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF7BB4F7),
-    onPrimary = Color(0xFF0A1D33),
-    surface = Color(0xFF141B24),
-    background = Color.Transparent
-)
+private fun parseHexOrDefault(hex: String, fallback: Color): Color {
+    return try {
+        Color(android.graphics.Color.parseColor(hex))
+    } catch (_: Throwable) {
+        fallback
+    }
+}
 
 /**
- * Base Material 3 Compose theme for :custom_ui screens.
- * Stage 2 will connect this directly to live SkinConfig accent & glass tokens.
+ * Material 3 Compose theme wired directly to live TeleFrost SkinConfig tokens
+ * (Material You dynamic color toggle + custom primary accent hex).
  */
 @Composable
 fun FrostComposeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    useDynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val skin by CustomHookBootstrap.skinConfig.collectAsState()
     val context = LocalContext.current
+    val accentColor = parseHexOrDefault(skin.accent.primaryHex, DefaultFrostBlue)
+
     val colorScheme = when {
-        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        skin.accent.useDynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) {
+                dynamicDarkColorScheme(context).copy(background = Color.Transparent)
+            } else {
+                dynamicLightColorScheme(context).copy(background = Color.Transparent)
+            }
         }
-        darkTheme -> FrostDarkColorScheme
-        else -> FrostLightColorScheme
+        darkTheme -> darkColorScheme(
+            primary = accentColor,
+            onPrimary = Color(0xFF0A1D33),
+            surface = Color(0xFF141B24),
+            background = Color.Transparent
+        )
+        else -> lightColorScheme(
+            primary = accentColor,
+            onPrimary = Color.White,
+            surface = Color(0xFFF6F9FC),
+            background = Color.Transparent
+        )
     }
 
     MaterialTheme(

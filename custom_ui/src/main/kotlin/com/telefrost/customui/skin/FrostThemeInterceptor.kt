@@ -1,0 +1,339 @@
+package com.telefrost.customui.skin
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import com.telefrost.customui.config.PerformanceTier
+import com.telefrost.customui.config.SkinConfig
+import org.telegram.messenger.CustomHookBridge
+import org.telegram.messenger.NotificationCenter
+import org.telegram.ui.ActionBar.Theme
+import java.lang.ref.WeakReference
+
+internal data class ThemeKeyIds(
+    val windowBackgroundWhite: Int,
+    val windowBackgroundGray: Int,
+    val actionBarDefault: Int,
+    val actionBarDefaultArchived: Int,
+    val chatMessagePanelBackground: Int,
+    val chatsPinnedOverlay: Int,
+    val dialogBackground: Int,
+    val dialogBackgroundGray: Int,
+    val actionBarDefaultSubmenuBackground: Int,
+    val windowBackgroundWhiteBlackText: Int,
+    val chatsName: Int,
+    val actionBarDefaultTitle: Int,
+    val windowBackgroundWhiteGrayText: Int,
+    val windowBackgroundWhiteGrayText2: Int,
+    val chatsMessage: Int,
+    val actionBarDefaultIcon: Int
+) {
+    companion object {
+        fun fromTelegramTheme(): ThemeKeyIds = ThemeKeyIds(
+            windowBackgroundWhite = Theme.key_windowBackgroundWhite,
+            windowBackgroundGray = Theme.key_windowBackgroundGray,
+            actionBarDefault = Theme.key_actionBarDefault,
+            actionBarDefaultArchived = Theme.key_actionBarDefaultArchived,
+            chatMessagePanelBackground = Theme.key_chat_messagePanelBackground,
+            chatsPinnedOverlay = Theme.key_chats_pinnedOverlay,
+            dialogBackground = Theme.key_dialogBackground,
+            dialogBackgroundGray = Theme.key_dialogBackgroundGray,
+            actionBarDefaultSubmenuBackground = Theme.key_actionBarDefaultSubmenuBackground,
+            windowBackgroundWhiteBlackText = Theme.key_windowBackgroundWhiteBlackText,
+            chatsName = Theme.key_chats_name,
+            actionBarDefaultTitle = Theme.key_actionBarDefaultTitle,
+            windowBackgroundWhiteGrayText = Theme.key_windowBackgroundWhiteGrayText,
+            windowBackgroundWhiteGrayText2 = Theme.key_windowBackgroundWhiteGrayText2,
+            chatsMessage = Theme.key_chats_message,
+            actionBarDefaultIcon = Theme.key_actionBarDefaultIcon
+        )
+    }
+}
+
+/**
+ * Immutable precomputed color table queried on the UI hot path inside Theme.getColor().
+ * Contains ZERO calls back into Theme.* to guarantee zero recursion and zero per-frame allocations.
+ */
+internal data class FrostThemePalette(
+    val active: Boolean,
+    val profile: BackdropReadabilityProfile,
+    val keys: ThemeKeyIds,
+    val autoContrastText: Boolean,
+    val windowBgWhite: Int,
+    val windowBgGray: Int,
+    val actionBarBg: Int,
+    val chatComposeBg: Int,
+    val pinnedOverlayBg: Int,
+    val modalBg: Int,
+    val modalGrayBg: Int
+) {
+    fun resolveOverride(colorKey: Int, originalColor: Int): Int? {
+        if (!active) return null
+
+        return when (colorKey) {
+            keys.windowBackgroundWhite -> windowBgWhite
+            keys.windowBackgroundGray -> windowBgGray
+            keys.actionBarDefault,
+            keys.actionBarDefaultArchived -> actionBarBg
+            keys.chatMessagePanelBackground -> chatComposeBg
+            keys.chatsPinnedOverlay -> pinnedOverlayBg
+            keys.dialogBackground,
+            keys.actionBarDefaultSubmenuBackground -> modalBg
+            keys.dialogBackgroundGray -> modalGrayBg
+
+            // Auto-contrast readability protection for primary text/titles
+            keys.windowBackgroundWhiteBlackText,
+            keys.chatsName,
+            keys.actionBarDefaultTitle -> {
+                val adjusted = ContrastGuard.ensureReadableTextColor(
+                    originalColor = originalColor,
+                    backdropLuminance = profile.backdropLuminance,
+                    minRatio = ContrastGuard.MIN_PRIMARY_TEXT_CONTRAST,
+                    autoContrast = autoContrastText,
+                    isPrimary = true
+                )
+                if (adjusted == originalColor) null else adjusted
+            }
+
+            // Auto-contrast readability protection for secondary subtitles/icons
+            keys.windowBackgroundWhiteGrayText,
+            keys.windowBackgroundWhiteGrayText2,
+            keys.chatsMessage,
+            keys.actionBarDefaultIcon -> {
+                val adjusted = ContrastGuard.ensureReadableTextColor(
+                    originalColor = originalColor,
+                    backdropLuminance = profile.backdropLuminance,
+                    minRatio = ContrastGuard.MIN_SECONDARY_TEXT_CONTRAST,
+                    autoContrast = autoContrastText,
+                    isPrimary = false
+                )
+                if (adjusted == originalColor) null else adjusted
+            }
+
+            else -> null
+        }
+    }
+
+    companion object {
+        fun build(
+            skin: SkinConfig,
+            wallpaperLuminance: Float,
+            isDarkTheme: Boolean,
+            sdkInt: Int = Build.VERSION.SDK_INT,
+            keys: ThemeKeyIds = ThemeKeyIds.fromTelegramTheme()
+        ): FrostThemePalette {
+            val profile = ContrastGuard.computeBackdropProfile(
+                skin = skin,
+                wallpaperLuminance = wallpaperLuminance,
+                isDarkTheme = isDarkTheme,
+                sdkInt = sdkInt
+            )
+            val active = profile.effectiveTier != PerformanceTier.TIER_SOLID
+            val base = profile.surfaceBaseColor
+            val sa = profile.effectiveSurfaceAlpha
+
+            // Layered alpha hierarchy: main canvas translucent, secondary gray lighter, header & modal denser.
+            val windowAlpha = sa.coerceIn(0.28f, 0.78f)
+            val grayAlpha = (sa * 0.48f).coerceIn(0.14f, 0.45f)
+            val headerAlpha = (sa + 0.14f).coerceIn(0.45f, 0.84f)
+            val composeAlpha = (sa + 0.18f).coerceIn(0.50f, 0.86f)
+            val modalAlpha = (sa + 0.34f).coerceIn(0.84f, 0.94f)
+            val modalGrayAlpha = (modalAlpha - 0.06f).coerceIn(0.76f, 0.90f)
+            val pinnedAlpha = if (isDarkTheme) 0.14f else 0.18f
+
+            return FrostThemePalette(
+                active = active,
+                profile = profile,
+                keys = keys,
+                autoContrastText = skin.wallpaper.autoContrastText,
+                windowBgWhite = ContrastGuard.withAlpha(base, windowAlpha),
+                windowBgGray = ContrastGuard.withAlpha(base, grayAlpha),
+                actionBarBg = ContrastGuard.withAlpha(base, headerAlpha),
+                chatComposeBg = ContrastGuard.withAlpha(base, composeAlpha),
+                pinnedOverlayBg = ContrastGuard.withAlpha(base, pinnedAlpha),
+                modalBg = ContrastGuard.withAlpha(base, modalAlpha),
+                modalGrayBg = ContrastGuard.withAlpha(base, modalGrayAlpha)
+            )
+        }
+    }
+}
+
+/**
+ * Stage 2 ThemeHookDelegate implementation:
+ * - Mounts Layer 0 GlobalWallpaperView behind LaunchActivity's DrawerLayoutContainer
+ * - Intercepts Theme.getColor() keys via a precomputed zero-allocation FrostThemePalette
+ * - Provides seamless global wallpaper continuation into ChatActivity
+ */
+class FrostThemeInterceptor(
+    private val wallpaperCache: WallpaperCacheManager,
+    private val sdkInt: Int = Build.VERSION.SDK_INT
+) : CustomHookBridge.ThemeHookDelegate {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var cachedKeys: ThemeKeyIds? = null
+
+    @Volatile
+    private var currentSkin: SkinConfig = SkinConfig()
+
+    @Volatile
+    private var currentDarkTheme: Boolean = false
+
+    @Volatile
+    private var activePalette: FrostThemePalette? = null
+
+    private var wallpaperViewRef: WeakReference<GlobalWallpaperView>? = null
+    private var hostActivityRef: WeakReference<Activity>? = null
+
+    private fun resolveKeys(): ThemeKeyIds {
+        return cachedKeys ?: ThemeKeyIds.fromTelegramTheme().also { cachedKeys = it }
+    }
+
+    private fun ensurePalette(): FrostThemePalette {
+        return activePalette ?: FrostThemePalette.build(
+            skin = currentSkin,
+            wallpaperLuminance = wallpaperCache.currentState().averageLuminance,
+            isDarkTheme = currentDarkTheme,
+            sdkInt = sdkInt,
+            keys = resolveKeys()
+        ).also { activePalette = it }
+    }
+
+    fun onSkinConfigUpdated(skin: SkinConfig, triggerNativeRefresh: Boolean = true) {
+        currentSkin = skin
+        wallpaperCache.ensureLoaded(skin, currentDarkTheme) { loaded ->
+            if (cachedKeys != null) {
+                recomputePalette(loaded, triggerNativeRefresh = true)
+            }
+        }
+        if (cachedKeys != null) {
+            recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = triggerNativeRefresh)
+        }
+    }
+
+    override fun isGlassModeEnabled(): Boolean = ensurePalette().active
+
+    override fun overrideThemeColor(colorKey: Int, originalColor: Int): Int? {
+        return ensurePalette().resolveOverride(colorKey, originalColor)
+    }
+
+    override fun attachRootWallpaper(activity: Activity, rootContainer: ViewGroup) {
+        val isDark = try {
+            Theme.isCurrentThemeDark()
+        } catch (_: Throwable) {
+            false
+        }
+        currentDarkTheme = isDark
+        hostActivityRef = WeakReference(activity)
+
+        val existing = wallpaperViewRef?.get()
+        if (existing != null && existing.parent === rootContainer) {
+            syncWallpaperView()
+            return
+        }
+
+        val wallpaperView = GlobalWallpaperView(activity)
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        rootContainer.addView(wallpaperView, 0, lp)
+        wallpaperViewRef = WeakReference(wallpaperView)
+
+        wallpaperCache.ensureLoaded(currentSkin, isDark) { loaded ->
+            recomputePalette(loaded, triggerNativeRefresh = true)
+        }
+        recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = false)
+        syncWallpaperView()
+    }
+
+    override fun onDayNightChanged(isDark: Boolean) {
+        if (currentDarkTheme == isDark && wallpaperCache.currentState().isDarkTheme == isDark && activePalette != null) {
+            syncWallpaperView()
+            return
+        }
+        currentDarkTheme = isDark
+        wallpaperCache.ensureLoaded(currentSkin, isDark) { loaded ->
+            recomputePalette(loaded, triggerNativeRefresh = true)
+        }
+        recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = false)
+    }
+
+    override fun onActivityDestroyed(activity: Activity) {
+        if (hostActivityRef?.get() === activity) {
+            wallpaperViewRef = null
+            hostActivityRef = null
+        }
+    }
+
+    override fun resolveChatBackgroundDrawable(context: Context): Drawable? {
+        val palette = ensurePalette()
+        if (!palette.active) return null
+
+        val state = wallpaperCache.currentState()
+        val hasBitmap = state.chatOverrideBitmap != null ||
+            state.originalBitmap != null ||
+            state.blurredBitmap != null
+        if (!hasBitmap) return null
+
+        return GlobalWallpaperChatDrawable(
+            bitmapProvider = {
+                val latest = wallpaperCache.currentState()
+                val latestProfile = ensurePalette().profile
+                latest.chatOverrideBitmap ?: when (latestProfile.effectiveTier) {
+                    PerformanceTier.TIER_STATIC_BLUR -> latest.blurredBitmap ?: latest.originalBitmap
+                    else -> latest.originalBitmap ?: latest.blurredBitmap
+                }
+            },
+            darkDimmingProvider = { ensurePalette().profile.effectiveDarkDimming },
+            scrimColorProvider = {
+                val p = ensurePalette().profile
+                // Slightly gentler scrim inside ChatActivity so bubbles pop clearly over the wallpaper.
+                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * 0.75f).coerceIn(0f, 0.7f))
+            }
+        )
+    }
+
+    private fun recomputePalette(
+        wallpaperState: LoadedWallpaperState,
+        triggerNativeRefresh: Boolean
+    ) {
+        val nextPalette = FrostThemePalette.build(
+            skin = currentSkin,
+            wallpaperLuminance = wallpaperState.averageLuminance,
+            isDarkTheme = currentDarkTheme,
+            sdkInt = sdkInt,
+            keys = resolveKeys()
+        )
+        val changed = nextPalette != activePalette
+        activePalette = nextPalette
+
+        mainHandler.post {
+            syncWallpaperView()
+            if (triggerNativeRefresh && changed) {
+                try {
+                    NotificationCenter.getGlobalInstance().postNotificationName(
+                        NotificationCenter.didSetNewTheme,
+                        currentDarkTheme
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun syncWallpaperView() {
+        val view = wallpaperViewRef?.get() ?: return
+        view.applyState(
+            skin = currentSkin,
+            wallpaperState = wallpaperCache.currentState(),
+            profile = ensurePalette().profile
+        )
+    }
+}

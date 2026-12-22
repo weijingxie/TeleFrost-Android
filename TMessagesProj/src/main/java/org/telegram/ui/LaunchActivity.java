@@ -497,6 +497,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         drawerLayoutContainer.setClipChildren(false);
         drawerLayoutContainer.setClipToPadding(false);
 
+        // [CUSTOM-HOOK-START: global wallpaper layer]
+        org.telegram.messenger.CustomHookBridge.getThemeHook().attachRootWallpaper(this, frameLayout);
+        // [CUSTOM-HOOK-END]
         frameLayout.addView(drawerLayoutContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         themeSwitchSunView = new ImageView(this) {
@@ -7120,6 +7123,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onDestroy() {
         GramWalletStorageAuth.onActivityDestroyed(this);
+        // [CUSTOM-HOOK-START: release global wallpaper activity ref]
+        org.telegram.messenger.CustomHookBridge.getThemeHook().onActivityDestroyed(this);
+        // [CUSTOM-HOOK-END]
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
         activeInstanceCount--;
@@ -7618,6 +7624,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             dialog.setCanceledOnTouchOutside(false);
         } else if (id == NotificationCenter.didSetNewTheme) {
             ThemeBind.updateAll();
+            // [CUSTOM-HOOK-START: theme day/night change notify]
+            org.telegram.messenger.CustomHookBridge.getThemeHook().onDayNightChanged(Theme.isCurrentThemeDark());
+            // [CUSTOM-HOOK-END]
             notifyThemeColorsChanged();
             Boolean nightTheme = (Boolean) args[0];
             if (!nightTheme) {
