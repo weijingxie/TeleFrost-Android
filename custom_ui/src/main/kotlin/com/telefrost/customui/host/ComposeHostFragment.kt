@@ -135,7 +135,8 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 FrostComposeTheme(darkTheme = isTelegramDarkTheme) {
-                    Content()
+                    // Explicit receiver required: unqualified Content() inside ComposeView.apply resolves to ComposeView.Content() and loops infinitely.
+                    this@ComposeHostFragment.Content()
                 }
             }
         }
