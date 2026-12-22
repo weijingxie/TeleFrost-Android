@@ -302,17 +302,21 @@ preBuild.dependsOn checkVisibility
 
 // [CUSTOM-HOOK-START: app credentials resolution and guard]
 def resolveCustomSecret(String propName, String fallback) {
-    def gradleProp = project.findProperty(propName)
-    if (gradleProp != null && !gradleProp.toString().trim().isEmpty()) {
-        return gradleProp.toString().trim()
+    def clean = { Object val ->
+        if (val == null) return ""
+        return val.toString().replace("\uFEFF", "").trim()
     }
-    def envVal = System.getenv(propName)
-    if (envVal != null && !envVal.trim().isEmpty()) {
-        return envVal.trim()
+    def gradleProp = clean(project.findProperty(propName))
+    if (!gradleProp.isEmpty()) {
+        return gradleProp
     }
-    def localVal = getProps(propName)
-    if (localVal != null && !localVal.toString().trim().isEmpty()) {
-        return localVal.toString().trim()
+    def envVal = clean(System.getenv(propName))
+    if (!envVal.isEmpty()) {
+        return envVal
+    }
+    def localVal = clean(getProps(propName))
+    if (!localVal.isEmpty()) {
+        return localVal
     }
     return fallback
 }
@@ -336,12 +340,13 @@ task checkCustomCredentials {
     doFirst {
         def appId = resolveCustomAppId()
         def appHash = resolveCustomSecret("TG_APP_HASH", "")
-        def isReleaseLikeFrost = project.gradle.startParameter.taskNames.any {
+        def requireCreds = "true".equalsIgnoreCase(resolveCustomSecret("REQUIRE_CUSTOM_CREDENTIALS", "false"))
+        def isReleaseLikeFrost = requireCreds || project.gradle.startParameter.taskNames.any {
             it.contains("app_frost") && (it.contains("Standalone") || it.contains("Release"))
         }
         if (appId <= 0 || appHash.isEmpty()) {
             if (isReleaseLikeFrost) {
-                throw new GradleException("Missing TG_APP_ID / TG_APP_HASH for release/standalone build. Provide via GitHub Secrets, -PTG_APP_ID/-PTG_APP_HASH, or local.properties.")
+                throw new GradleException("Missing or invalid TG_APP_ID / TG_APP_HASH (check for BOM/whitespace). Provide valid credentials via GitHub Secrets, -PTG_APP_ID/-PTG_APP_HASH, or local.properties.")
             } else {
                 logger.warn("[TeleFrost] TG_APP_ID / TG_APP_HASH not set; using compile-only placeholder (0 / empty). Set real credentials before installing to device.")
             }
