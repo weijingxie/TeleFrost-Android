@@ -2938,11 +2938,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.closeChats);
                                             push_user_id = userId;
                                             String mimeType = cursor.getString(cursor.getColumnIndex(ContactsContract.Data.MIMETYPE));
-                                            if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call")) {
+                                            // [CUSTOM_HOOK: contact_account_identity]
+                                            if (TextUtils.equals(mimeType, getString(R.string.contact_voice_mime))) {
                                                 audioCallUser = true;
-                                            } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video")) {
+                                            } else if (TextUtils.equals(mimeType, getString(R.string.contact_video_mime))) {
                                                 videoCallUser = true;
                                             }
+                                            // [/CUSTOM_HOOK]
                                         }
                                     }
                                 } catch (Exception e) {

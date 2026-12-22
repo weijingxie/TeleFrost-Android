@@ -81,7 +81,7 @@ android {
     namespace 'com.telefrost.messenger'
 
     defaultConfig {
-        applicationId "com.telefrost.messenger"
+        applicationId "io.github.weijingxie.telefrost.p53ffe9acd1d8401593f77e59f1286a6e"
         minSdk 23
         targetSdk 36
         versionCode Integer.parseInt(APP_VERSION_CODE)

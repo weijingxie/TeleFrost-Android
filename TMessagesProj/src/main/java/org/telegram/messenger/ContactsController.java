@@ -391,7 +391,9 @@ public class ContactsController extends BaseController {
         Utilities.globalQueue.postRunnable(() -> {
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
             try {
-                Account[] accounts = am.getAccountsByType("org.telegram.messenger");
+                // [CUSTOM_HOOK: contact_account_identity]
+                Account[] accounts = am.getAccountsByType(ApplicationLoader.applicationContext.getString(R.string.contact_account_type));
+                // [/CUSTOM_HOOK]
                 for (int a = 0; a < accounts.length; a++) {
                     Account acc = accounts[a];
                     boolean found = false;
@@ -423,7 +425,9 @@ public class ContactsController extends BaseController {
                 readContacts();
                 if (systemAccount == null) {
                     try {
-                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "org.telegram.messenger");
+                        // [CUSTOM_HOOK: contact_account_identity]
+                        systemAccount = new Account("" + getUserConfig().getClientUserId(), ApplicationLoader.applicationContext.getString(R.string.contact_account_type));
+                        // [/CUSTOM_HOOK]
                         am.addAccountExplicitly(systemAccount, "", null);
                     } catch (Exception ignore) {
 
@@ -437,7 +441,9 @@ public class ContactsController extends BaseController {
         try {
             systemAccount = null;
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
-            Account[] accounts = am.getAccountsByType("org.telegram.messenger");
+            // [CUSTOM_HOOK: contact_account_identity]
+            Account[] accounts = am.getAccountsByType(ApplicationLoader.applicationContext.getString(R.string.contact_account_type));
+            // [/CUSTOM_HOOK]
             for (int a = 0; a < accounts.length; a++) {
                 Account acc = accounts[a];
                 boolean found = false;
@@ -513,7 +519,9 @@ public class ContactsController extends BaseController {
                 AndroidUtilities.runOnUIThread(() -> {
                     AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
                     try {
-                        Account[] accounts = am.getAccountsByType("org.telegram.messenger");
+                        // [CUSTOM_HOOK: contact_account_identity]
+                        Account[] accounts = am.getAccountsByType(ApplicationLoader.applicationContext.getString(R.string.contact_account_type));
+                        // [/CUSTOM_HOOK]
                         systemAccount = null;
                         for (int a = 0; a < accounts.length; a++) {
                             Account acc = accounts[a];
@@ -531,7 +539,9 @@ public class ContactsController extends BaseController {
 
                     }
                     try {
-                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "org.telegram.messenger");
+                        // [CUSTOM_HOOK: contact_account_identity]
+                        systemAccount = new Account("" + getUserConfig().getClientUserId(), ApplicationLoader.applicationContext.getString(R.string.contact_account_type));
+                        // [/CUSTOM_HOOK]
                         am.addAccountExplicitly(systemAccount, "", null);
                     } catch (Exception ignore) {
 
@@ -2353,7 +2363,9 @@ public class ContactsController extends BaseController {
 
         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile");
+        // [CUSTOM_HOOK: contact_account_identity]
+        builder.withValue(ContactsContract.Data.MIMETYPE, ApplicationLoader.applicationContext.getString(R.string.contact_profile_mime));
+        // [/CUSTOM_HOOK]
         builder.withValue(ContactsContract.Data.DATA1, user.id);
         builder.withValue(ContactsContract.Data.DATA2, "Telegram Profile");
         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutMessage", R.string.ContactShortcutMessage, phoneOrName));
@@ -2362,7 +2374,9 @@ public class ContactsController extends BaseController {
 
         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call");
+        // [CUSTOM_HOOK: contact_account_identity]
+        builder.withValue(ContactsContract.Data.MIMETYPE, ApplicationLoader.applicationContext.getString(R.string.contact_voice_mime));
+        // [/CUSTOM_HOOK]
         builder.withValue(ContactsContract.Data.DATA1, user.id);
         builder.withValue(ContactsContract.Data.DATA2, "Telegram Voice Call");
         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutVoiceCall", R.string.ContactShortcutVoiceCall, phoneOrName));
@@ -2371,7 +2385,9 @@ public class ContactsController extends BaseController {
 
         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video");
+        // [CUSTOM_HOOK: contact_account_identity]
+        builder.withValue(ContactsContract.Data.MIMETYPE, ApplicationLoader.applicationContext.getString(R.string.contact_video_mime));
+        // [/CUSTOM_HOOK]
         builder.withValue(ContactsContract.Data.DATA1, user.id);
         builder.withValue(ContactsContract.Data.DATA2, "Telegram Video Call");
         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutVideoCall", R.string.ContactShortcutVideoCall, phoneOrName));

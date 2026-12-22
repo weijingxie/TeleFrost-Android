@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:100000000000:android:0000000000000000000001",
         "android_client_info": {
-          "package_name": "com.telefrost.messenger"
+          "package_name": "io.github.weijingxie.telefrost.p53ffe9acd1d8401593f77e59f1286a6e"
         }
       },
       "oauth_client": [],
@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:100000000000:android:0000000000000000000002",
         "android_client_info": {
-          "package_name": "com.telefrost.messenger.debug"
+          "package_name": "io.github.weijingxie.telefrost.p53ffe9acd1d8401593f77e59f1286a6e.debug"
         }
       },
       "oauth_client": [],
