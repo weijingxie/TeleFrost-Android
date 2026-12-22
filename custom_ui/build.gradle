@@ -57,6 +57,16 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     }
 }
 
+configurations.all {
+    resolutionStrategy {
+        // Upstream LaunchActivity declares addOnUserLeaveHintListener(Runnable), which collides
+        // with final ComponentActivity.addOnUserLeaveHintListener(Runnable) introduced in 1.9.0.
+        force 'androidx.activity:activity:1.8.2'
+        force 'androidx.activity:activity-ktx:1.8.2'
+        force 'androidx.activity:activity-compose:1.8.2'
+    }
+}
+
 dependencies {
     // Unidirectional dependency: :custom_ui reads official Telegram APIs; :TMessagesProj never depends on :custom_ui.
     implementation project(':TMessagesProj')
@@ -74,7 +84,10 @@ dependencies {
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.material:material-icons-extended'
-    implementation 'dev.chrisbanes.haze:haze:1.6.10'
+    implementation('dev.chrisbanes.haze:haze:1.6.10') {
+        // haze-android declares androidx.activity:1.10.1 at runtime but only references ComponentActivity.
+        exclude group: 'androidx.activity'
+    }
     debugImplementation 'androidx.compose.ui:ui-tooling'
 
     // Explicit compile classpath declarations for BaseFragment <-> Compose ViewTree bridge (AGP 9).

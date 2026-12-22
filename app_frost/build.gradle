@@ -13,6 +13,13 @@ configurations {
 configurations.all {
     exclude group: 'com.google.firebase', module: 'firebase-core'
     exclude group: 'androidx.recyclerview', module: 'recyclerview'
+    resolutionStrategy {
+        // Upstream LaunchActivity declares addOnUserLeaveHintListener(Runnable), which collides
+        // with final ComponentActivity.addOnUserLeaveHintListener(Runnable) introduced in 1.9.0.
+        force 'androidx.activity:activity:1.8.2'
+        force 'androidx.activity:activity-ktx:1.8.2'
+        force 'androidx.activity:activity-compose:1.8.2'
+    }
 }
 
 def resolveFrostProp(String key, String fallback) {
