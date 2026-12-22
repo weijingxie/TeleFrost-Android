@@ -321,6 +321,17 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
+        // [CUSTOM-HOOK-START: route manual translate sheet to custom engine]
+        if (org.telegram.messenger.CustomHookBridge.getTranslationHook().isCustomTranslationEnabled() && !reqSum && reqRichMessage == null && reqText != null && reqText.length() > 0) {
+            String frostLang = toLanguage != null ? toLanguage.split("_")[0] : "zh-CN";
+            if ("nb".equals(frostLang)) frostLang = "no";
+            org.telegram.messenger.CustomHookBridge.getTranslationHook().translateTextAsync(currentAccount, reqText.toString(), normalizeLanguage(frostLang), false, new org.telegram.messenger.CustomHookBridge.TranslationResultCallback() {
+                @Override public void onSuccess(String translatedText) { firstTranslation = false; textView.setText(preprocessText(translatedText)); adapter.updateMainView(textViewContainer); }
+                @Override public void onError(String errorMessage) { if (firstTranslation) { dismiss(); NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2)); } else { BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show(); } }
+            });
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if ("alternative".equalsIgnoreCase(method)) {
             translateAlt();
             return;

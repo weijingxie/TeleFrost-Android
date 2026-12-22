@@ -501,8 +501,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         org.telegram.messenger.CustomHookBridge.getThemeHook().attachRootWallpaper(this, frameLayout);
         // [CUSTOM-HOOK-END]
         frameLayout.addView(drawerLayoutContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        // [CUSTOM-HOOK-START: minimalist slide-out drawer shell]
+        // [CUSTOM-HOOK-START: minimalist slide-out drawer shell and UI fallback overlay]
         org.telegram.messenger.CustomHookBridge.getNavigationShell().attachBottomShell(this, frameLayout);
+        org.telegram.messenger.CustomHookBridge.getBotUiHook().attachUiFallbackOverlay(this, frameLayout);
         // [CUSTOM-HOOK-END]
 
         themeSwitchSunView = new ImageView(this) {
@@ -541,7 +542,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             checkSystemBarColors(true, false);
             // [CUSTOM-HOOK-START: navigation stack change notify]
             BaseFragment frostTop = getLastFragment();
-            org.telegram.messenger.CustomHookBridge.getNavigationShell().onNavigationStackChanged(actionBarLayout.getFragmentStack().size(), frostTop != null ? frostTop.getClass().getName() : null);
+            String frostTopName = frostTop != null ? frostTop.getClass().getName() : null;
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onNavigationStackChanged(actionBarLayout.getFragmentStack().size(), frostTopName);
+            org.telegram.messenger.CustomHookBridge.getBotUiHook().onActiveFragmentChanged(actionBarLayout.getFragmentStack().size(), frostTopName);
             // [CUSTOM-HOOK-END]
             if (getLastFragment() != null && getLastFragment().getLastStoryViewer() != null) {
                 getLastFragment().getLastStoryViewer().updatePlayingMode();
@@ -7130,9 +7133,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onDestroy() {
         GramWalletStorageAuth.onActivityDestroyed(this);
-        // [CUSTOM-HOOK-START: release global wallpaper and nav shell refs]
+        // [CUSTOM-HOOK-START: release global wallpaper, nav shell and translate overlay refs]
         org.telegram.messenger.CustomHookBridge.getThemeHook().onActivityDestroyed(this);
         org.telegram.messenger.CustomHookBridge.getNavigationShell().onActivityDestroyed(this);
+        org.telegram.messenger.CustomHookBridge.getBotUiHook().onActivityDestroyed(this);
         // [CUSTOM-HOOK-END]
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
@@ -8632,8 +8636,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     public boolean onBackPressed(boolean invoked) {
-        // [CUSTOM-HOOK-START: dismiss minimalist drawer on back]
-        if (invoked && org.telegram.messenger.CustomHookBridge.getNavigationShell().handleBackPressed(this)) return false;
+        // [CUSTOM-HOOK-START: dismiss minimalist drawer or translate overlay on back]
+        if (invoked && (org.telegram.messenger.CustomHookBridge.getBotUiHook().handleBackPressed(this) || org.telegram.messenger.CustomHookBridge.getNavigationShell().handleBackPressed(this))) return false;
         // [CUSTOM-HOOK-END]
         if (FloatingDebugController.onBackPressed(invoked)) {
             return false;

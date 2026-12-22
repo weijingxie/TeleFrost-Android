@@ -91,10 +91,16 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isFeatureAvailable() {
+        // [CUSTOM-HOOK-START: unlock chat auto-translate for non-premium]
+        if (CustomHookBridge.getTranslationHook().shouldUnlockAutoTranslate()) return true;
+        // [CUSTOM-HOOK-END]
         return isChatTranslateEnabled() && UserConfig.getInstance(currentAccount).isPremium();
     }
 
     public boolean isFeatureAvailable(long dialogId) {
+        // [CUSTOM-HOOK-START: unlock per-dialog auto-translate for non-premium]
+        if (CustomHookBridge.getTranslationHook().shouldUnlockAutoTranslate()) return true;
+        // [CUSTOM-HOOK-END]
         if (!isChatTranslateEnabled()) {
             return false;
         }
@@ -119,6 +125,9 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isContextTranslateEnabled() {
+        // [CUSTOM-HOOK-START: force manual translate menu visible]
+        if (CustomHookBridge.getTranslationHook().shouldForceShowManualTranslate()) return true;
+        // [CUSTOM-HOOK-END]
         if (!getMessagesController().isTranslationsManualEnabled()) {
             return false;
         }
@@ -1199,6 +1208,21 @@ public class TranslateController extends BaseController {
                     }
                 }
 
+                // [CUSTOM-HOOK-START: route chat translation batch to custom multi-engine pipeline]
+                if (CustomHookBridge.getTranslationHook().isCustomTranslationEnabled()) {
+                    final String toLanguage = pendingTranslation1.language;
+                    for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
+                        final int id = pendingTranslation1.messageIds.get(i);
+                        final Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> cb = pendingTranslation1.callbacks.get(i);
+                        final String src = pendingTranslation1.messageTexts.get(i).text;
+                        CustomHookBridge.getTranslationHook().translateTextAsync(currentAccount, src, toLanguage, true, new CustomHookBridge.TranslationResultCallback() {
+                            @Override public void onSuccess(String t) { TLRPC.TL_textWithEntities r = new TLRPC.TL_textWithEntities(); r.text = t; cb.run(isTranscription, id, r, toLanguage); synchronized (TranslateController.this) { loadingTranslations.remove(Integer.valueOf(id)); } }
+                            @Override public void onError(String e) { cb.run(isTranscription, id, null, toLanguage); synchronized (TranslateController.this) { loadingTranslations.remove(Integer.valueOf(id)); } }
+                        });
+                    }
+                    return;
+                }
+                // [CUSTOM-HOOK-END]
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
                 if ("alternative".equals(method) || "system".equals(method)) {
                     final String toLanguage = pendingTranslation1.language;

@@ -139,6 +139,12 @@ public final class CustomHookBridge {
         }
     }
 
+    public interface TranslationResultCallback {
+        void onSuccess(@NonNull String translatedText);
+
+        void onError(@NonNull String reason);
+    }
+
     public interface TranslationHookDelegate {
         @Nullable
         String resolveInitialLocale();
@@ -149,6 +155,27 @@ public final class CustomHookBridge {
 
         @Nullable
         CharSequence convertScriptIfNeeded(@Nullable CharSequence text);
+
+        default boolean shouldForceShowManualTranslate() {
+            return false;
+        }
+
+        default boolean shouldKeepOriginalText() {
+            return true;
+        }
+
+        default void onRemoteLanguagesLoaded(int currentAccount) {
+        }
+
+        default void translateTextAsync(
+                int currentAccount,
+                @NonNull String sourceText,
+                @Nullable String targetLang,
+                boolean formatBilingual,
+                @NonNull TranslationResultCallback callback
+        ) {
+            callback.onError("not_configured");
+        }
     }
 
     public interface BotUiHookDelegate {
@@ -165,6 +192,37 @@ public final class CustomHookBridge {
         boolean isInlineTranslateButtonEnabled();
 
         boolean isUiFallbackTranslateButtonEnabled();
+
+        default void attachChatTranslateUi(
+                @NonNull Activity activity,
+                @NonNull Object chatActivity,
+                @NonNull ViewGroup contentView,
+                @Nullable View enterView
+        ) {
+        }
+
+        default void onChatDestroyed(@NonNull Object chatActivity) {
+        }
+
+        default void onChatTranslateBotAction(
+                @NonNull Activity activity,
+                @NonNull Object chatActivity,
+                boolean openMirrorSheet
+        ) {
+        }
+
+        default void attachUiFallbackOverlay(@NonNull Activity activity, @NonNull ViewGroup rootContainer) {
+        }
+
+        default void onActiveFragmentChanged(int stackSize, @Nullable String topFragmentClassName) {
+        }
+
+        default void onActivityDestroyed(@NonNull Activity activity) {
+        }
+
+        default boolean handleBackPressed(@NonNull Activity activity) {
+            return false;
+        }
     }
 
     private static final AppLifecycleDelegate NO_OP_APP_LIFECYCLE = new AppLifecycleDelegate() {

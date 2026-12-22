@@ -22,22 +22,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +61,7 @@ import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.AppMode
 import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.PerformanceTier
+import com.telefrost.customui.config.TranslationProviderType
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.nav.AppModePolicy
 import com.telefrost.customui.skin.FrostGlassCard
@@ -87,6 +95,7 @@ class FrostMeFragment @JvmOverloads constructor(
     @Composable
     override fun Content() {
         val skin by CustomHookBootstrap.skinConfig.collectAsState()
+        val translationCfg by CustomHookBootstrap.translationConfig.collectAsState()
         val filterStatsFlow = remember { CustomHookBootstrap.getDialogsFilterController()?.stats }
         val filterStats = filterStatsFlow?.collectAsState()?.value
         val appearTick by tabAppearTick.collectAsState()
@@ -97,9 +106,19 @@ class FrostMeFragment @JvmOverloads constructor(
         val uiScope = rememberCoroutineScope()
 
         var accounts by remember { mutableStateOf<List<AccountSummary>>(emptyList()) }
+        var cacheCount by remember { mutableIntStateOf(0) }
+        var testStatus by remember { mutableStateOf<String?>(null) }
+        var testRunning by remember { mutableStateOf(false) }
+        var apiEndpointDraft by remember(translationCfg.customApiEndpoint) {
+            mutableStateOf(translationCfg.customApiEndpoint.orEmpty())
+        }
+        var apiKeyDraft by remember(translationCfg.customApiKey) {
+            mutableStateOf(translationCfg.customApiKey.orEmpty())
+        }
 
         LaunchedEffect(appearTick, currentAccount) {
             accounts = loadActivatedAccounts(currentAccount)
+            cacheCount = CustomHookBootstrap.getTranslationController()?.getManager()?.cacheEntryCount() ?: 0
         }
 
         LaunchedEffect(scrollTick) {
@@ -475,6 +494,288 @@ class FrostMeFragment @JvmOverloads constructor(
                 }
             }
 
+            // Translation Engine & Chinese-First Settings (Stage 4)
+            item(key = "translation_settings") {
+                FrostGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    hazeState = hazeState,
+                    cornerRadius = 20.dp,
+                    darkTheme = dark
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Translate,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "全场景翻译引擎（中文优先）",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryText
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "已自动解锁非会员整窗翻译与气泡双语展开，HTTP 自动适配内置代理与兜底降级链",
+                            fontSize = 12.sp,
+                            color = secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val providerRow1 = listOf(
+                            Triple(TranslationProviderType.GOOGLE_FREE, "Google 免密", "推荐默认"),
+                            Triple(TranslationProviderType.BING_FREE, "Bing 免密", "微软兜底"),
+                            Triple(TranslationProviderType.TELEGRAM_NATIVE, "TG 原生", "官方通道")
+                        )
+                        val providerRow2 = listOf(
+                            Triple(TranslationProviderType.DEEPL, "DeepL", "需 Key"),
+                            Triple(TranslationProviderType.OPENAI_COMPATIBLE, "OpenAI", "大模型"),
+                            Triple(TranslationProviderType.GEMINI, "Gemini", "大模型")
+                        )
+                        for (rowItems in listOf(providerRow1, providerRow2)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                for ((prov, label, sub) in rowItems) {
+                                    CompactChipCard(
+                                        modifier = Modifier.weight(1f),
+                                        title = label,
+                                        subtitle = sub,
+                                        selected = translationCfg.provider == prov,
+                                        dark = dark,
+                                        accent = accent,
+                                        primaryText = primaryText,
+                                        secondaryText = secondaryText
+                                    ) {
+                                        uiScope.launch {
+                                            CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                                it.copy(provider = prov)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        val needsCustomKey = translationCfg.provider == TranslationProviderType.DEEPL ||
+                            translationCfg.provider == TranslationProviderType.OPENAI_COMPATIBLE ||
+                            translationCfg.provider == TranslationProviderType.GEMINI
+
+                        if (needsCustomKey) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            GlassInputRow(
+                                label = "自定义接口地址（可选，留空走官方默认）",
+                                value = apiEndpointDraft,
+                                onValueChange = {
+                                    apiEndpointDraft = it
+                                    uiScope.launch {
+                                        CustomHookBootstrap.requireRepository().updateTranslationConfig { cfg ->
+                                            cfg.copy(customApiEndpoint = it.trim().ifEmpty { null })
+                                        }
+                                    }
+                                },
+                                dark = dark,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            GlassInputRow(
+                                label = "API Key（仅保存在本地 DataStore）",
+                                value = apiKeyDraft,
+                                onValueChange = {
+                                    apiKeyDraft = it
+                                    uiScope.launch {
+                                        CustomHookBootstrap.requireRepository().updateTranslationConfig { cfg ->
+                                            cfg.copy(customApiKey = it.trim().ifEmpty { null })
+                                        }
+                                    }
+                                },
+                                dark = dark,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        Text(
+                            text = "输入框发送双向译目标语种",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = secondaryText,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val sendTargets = listOf("en" to "英文", "ja" to "日文", "ko" to "韩文", "ru" to "俄文")
+                            for ((code, name) in sendTargets) {
+                                CompactChipCard(
+                                    modifier = Modifier.weight(1f),
+                                    title = name,
+                                    subtitle = code,
+                                    selected = translationCfg.inputTranslateTarget.equals(code, ignoreCase = true),
+                                    dark = dark,
+                                    accent = accent,
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText
+                                ) {
+                                    uiScope.launch {
+                                        CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                            it.copy(inputTranslateTarget = code)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        ToggleSettingRow(
+                            title = "气泡双语对照（保留原文）",
+                            subtitle = "关闭则直接以中文覆盖原消息文本",
+                            checked = translationCfg.keepOriginalText,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                    it.copy(keepOriginalText = checked)
+                                }
+                            }
+                        }
+                        ToggleSettingRow(
+                            title = "输入框「译」键与 Bot 按钮汉化",
+                            subtitle = "打字时在输入框右上方显示双向译键，并启用 Bot 按钮原地汉化",
+                            checked = translationCfg.showInlineTranslateButton,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                    it.copy(showInlineTranslateButton = checked)
+                                }
+                            }
+                        }
+                        ToggleSettingRow(
+                            title = "冷门英文页悬浮「译」对照层",
+                            subtitle = "在官方未汉化设置/二级页右侧提供可拖动双语悬浮按钮",
+                            checked = translationCfg.showUiFallbackTranslateButton,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                    it.copy(showUiFallbackTranslateButton = checked)
+                                }
+                            }
+                        }
+                        ToggleSettingRow(
+                            title = "OpenCC 繁简自动转换",
+                            subtitle = "自动将繁体中文消息与译文统一转换为地道简体中文",
+                            checked = translationCfg.enableOpenCC,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                    it.copy(enableOpenCC = checked)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(accent.copy(alpha = if (dark) 0.28f else 0.16f))
+                                    .clickable(enabled = !testRunning) {
+                                        val mgr = CustomHookBootstrap.getTranslationController()?.getManager()
+                                        if (mgr != null) {
+                                            testRunning = true
+                                            testStatus = "正在连接翻译引擎..."
+                                            uiScope.launch {
+                                                val res = mgr.translate(
+                                                    sourceText = "Hello from TeleFrost! One-tap translation is ready.",
+                                                    config = translationCfg,
+                                                    account = currentAccount
+                                                )
+                                                testRunning = false
+                                                cacheCount = mgr.cacheEntryCount()
+                                                testStatus = res.fold(
+                                                    onSuccess = {
+                                                        val tag = if (it.fromCache) "缓存命中" else "${it.providerUsed.name} · ${it.elapsedMs}ms"
+                                                        "✓ [$tag] ${it.translatedText}"
+                                                    },
+                                                    onFailure = { "✗ 测试失败：${it.message}" }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (testRunning) "测试中..." else "实时测试翻译",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (dark) Color(0xFFBAE6FD) else accent
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                                    .clickable {
+                                        CustomHookBootstrap.getTranslationController()?.getManager()?.clearAllCaches()
+                                        cacheCount = 0
+                                        testStatus = "已清空本地 SQLite 翻译缓存"
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "清空缓存",
+                                        tint = secondaryText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "清缓存 ($cacheCount)",
+                                        fontSize = 12.5.sp,
+                                        color = secondaryText
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!testStatus.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = testStatus!!,
+                                fontSize = 12.sp,
+                                color = if (testStatus!!.startsWith("✓")) (if (dark) Color(0xFF86EFAC) else Color(0xFF15803D)) else secondaryText
+                            )
+                        }
+                    }
+                }
+            }
+
             // Native Telegram Settings Entry
             item(key = "native_settings") {
                 FrostGlassCard(
@@ -661,6 +962,68 @@ private fun CompactChipCard(
             color = secondaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ToggleSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    primaryText: Color,
+    secondaryText: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = primaryText
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.5.sp,
+                color = secondaryText
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun GlassInputRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    dark: Boolean,
+    accent: Color,
+    primaryText: Color,
+    secondaryText: Color
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Text(text = label, fontSize = 11.sp, color = secondaryText)
+        Spacer(modifier = Modifier.height(4.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = primaryText, fontSize = 13.5.sp),
+            cursorBrush = SolidColor(accent),
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

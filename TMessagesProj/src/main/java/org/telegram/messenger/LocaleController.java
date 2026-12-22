@@ -3443,6 +3443,9 @@ public class LocaleController {
                     if (applyCurrent) {
                         applyLanguage(currentLocaleInfo, true, false, currentAccount);
                     }
+                    // [CUSTOM-HOOK-START: default Simplified Chinese langpack activation]
+                    CustomHookBridge.getTranslationHook().onRemoteLanguagesLoaded(currentAccount);
+                    // [CUSTOM-HOOK-END]
                 });
             }
         }, ConnectionsManager.RequestFlagWithoutLogin);

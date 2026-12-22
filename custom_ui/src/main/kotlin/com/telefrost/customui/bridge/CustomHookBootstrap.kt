@@ -9,6 +9,9 @@ import com.telefrost.customui.nav.FrostNavigationController
 import com.telefrost.customui.skin.FrostThemeInterceptor
 import com.telefrost.customui.skin.SkinDebugReceiver
 import com.telefrost.customui.skin.WallpaperCacheManager
+import com.telefrost.customui.translate.FrostTranslationController
+import com.telefrost.customui.translate.SqliteTranslationCacheStore
+import com.telefrost.customui.translate.TranslationManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +48,9 @@ object CustomHookBootstrap {
     @Volatile
     private var dialogsFilterController: FrostDialogsFilterController? = null
 
+    @Volatile
+    private var translationController: FrostTranslationController? = null
+
     private val _skinConfig = MutableStateFlow(SkinConfig())
     val skinConfig: StateFlow<SkinConfig> = _skinConfig.asStateFlow()
 
@@ -72,6 +78,11 @@ object CustomHookBootstrap {
         val filterController = FrostDialogsFilterController { _skinConfig.value.appMode }
         dialogsFilterController = filterController
 
+        val translationCache = SqliteTranslationCacheStore(application.applicationContext)
+        val translationManager = TranslationManager(translationCache)
+        val transController = FrostTranslationController(translationManager, scope)
+        translationController = transController
+
         var firstSkinEmission = true
         scope.launch {
             repo.skinConfigFlow.collect { config ->
@@ -87,6 +98,7 @@ object CustomHookBootstrap {
         scope.launch {
             repo.translationConfigFlow.collect { config ->
                 _translationConfig.value = config
+                transController.onConfigUpdated(config)
             }
         }
 
@@ -98,14 +110,14 @@ object CustomHookBootstrap {
             override fun isInitialized(): Boolean = installed.get()
         }
 
-        // Stage 3 activates NavigationShellDelegate and DialogsFilterDelegate alongside Stage 1/2 delegates.
+        // Stage 4 activates TranslationHookDelegate and BotUiHookDelegate alongside Stages 1-3.
         CustomHookBridge.register(
             appLifecycleDelegate,
             interceptor,
             navController,
             filterController,
-            null,
-            null
+            transController,
+            transController
         )
         CustomHookBridge.getAppLifecycle().onAppCreated(application)
     }
@@ -126,6 +138,8 @@ object CustomHookBootstrap {
     fun getNavigationController(): FrostNavigationController? = navigationController
 
     fun getDialogsFilterController(): FrostDialogsFilterController? = dialogsFilterController
+
+    fun getTranslationController(): FrostTranslationController? = translationController
 
     fun currentSkinConfig(): SkinConfig = _skinConfig.value
 

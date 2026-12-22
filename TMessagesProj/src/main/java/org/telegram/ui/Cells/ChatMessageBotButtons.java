@@ -172,6 +172,10 @@ class ChatMessageBotButtons {
                         buttonText = getString(R.string.PaymentReceipt);
                     } else {
                         buttonText = inlineButton.getText();
+                        // [CUSTOM-HOOK-START: bot inline button in-place Chinese label]
+                        CharSequence frostBtnText = org.telegram.messenger.CustomHookBridge.getBotUiHook().getTranslatedButtonText(cell.currentAccount, messageObject.getDialogId(), messageObject.getId(), row, column, buttonText);
+                        if (frostBtnText != null && frostBtnText.length() > 0) buttonText = frostBtnText;
+                        // [CUSTOM-HOOK-END]
                     }
 
                     if (inlineButton instanceof BotInlineKeyboard.ButtonCustom) {
