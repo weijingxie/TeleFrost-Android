@@ -71,6 +71,16 @@ class ContrastGuardTest {
         )
         assertTrue(lightOnDarkWall.effectiveScrimAlpha >= 0.40f)
         assertFalse(lightOnDarkWall.preferLightText)
+
+        // Already-dark wallpaper should get softened darkModeDimming so aurora highlights stay visible.
+        val darkOnDarkWall = ContrastGuard.computeBackdropProfile(
+            skin = skin,
+            wallpaperLuminance = 0.10f,
+            isDarkTheme = true,
+            sdkInt = 37
+        )
+        assertTrue(darkOnDarkWall.effectiveDarkDimming < darkOnBrightWall.effectiveDarkDimming)
+        assertEquals(0.35f, darkOnBrightWall.effectiveDarkDimming, 0.001f)
     }
 
     @Test

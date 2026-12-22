@@ -44984,7 +44984,14 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public Drawable getWallpaperDrawable() {
-            return backgroundDrawable != null ? backgroundDrawable : Theme.getCachedWallpaperNonBlocking();
+            if (backgroundDrawable != null) {
+                return backgroundDrawable;
+            }
+            // [CUSTOM-HOOK-START: global frosted wallpaper in ChatActivity theme delegate]
+            Drawable customBg = getContext() != null ? org.telegram.messenger.CustomHookBridge.getThemeHook().resolveChatBackgroundDrawable(getContext()) : null;
+            if (customBg != null) return customBg;
+            // [CUSTOM-HOOK-END]
+            return Theme.getCachedWallpaperNonBlocking();
         }
 
         @Override

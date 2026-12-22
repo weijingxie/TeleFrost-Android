@@ -137,12 +137,12 @@ internal data class FrostThemePalette(
             val base = profile.surfaceBaseColor
             val sa = profile.effectiveSurfaceAlpha
 
-            // Layered alpha hierarchy: main canvas translucent, secondary gray lighter, header & modal denser.
-            val windowAlpha = sa.coerceIn(0.28f, 0.78f)
-            val grayAlpha = (sa * 0.48f).coerceIn(0.14f, 0.45f)
-            val headerAlpha = (sa + 0.14f).coerceIn(0.45f, 0.84f)
-            val composeAlpha = (sa + 0.18f).coerceIn(0.50f, 0.86f)
-            val modalAlpha = (sa + 0.34f).coerceIn(0.84f, 0.94f)
+            // Layered alpha hierarchy: main canvas breathes clearly over the aurora, header & modal stay denser.
+            val windowAlpha = (sa * 0.72f).coerceIn(0.24f, 0.68f)
+            val grayAlpha = (sa * 0.36f).coerceIn(0.12f, 0.38f)
+            val headerAlpha = (sa * 0.90f + 0.04f).coerceIn(0.42f, 0.78f)
+            val composeAlpha = (sa * 0.94f + 0.06f).coerceIn(0.46f, 0.82f)
+            val modalAlpha = (sa + 0.30f).coerceIn(0.84f, 0.94f)
             val modalGrayAlpha = (modalAlpha - 0.06f).coerceIn(0.76f, 0.90f)
             val pinnedAlpha = if (isDarkTheme) 0.14f else 0.18f
 
@@ -187,6 +187,9 @@ class FrostThemeInterceptor(
 
     @Volatile
     private var activePalette: FrostThemePalette? = null
+
+    @Volatile
+    private var cachedChatDrawable: GlobalWallpaperChatDrawable? = null
 
     private var wallpaperViewRef: WeakReference<GlobalWallpaperView>? = null
     private var hostActivityRef: WeakReference<Activity>? = null
@@ -274,7 +277,10 @@ class FrostThemeInterceptor(
 
     override fun resolveChatBackgroundDrawable(context: Context): Drawable? {
         val palette = ensurePalette()
-        if (!palette.active) return null
+        if (!palette.active) {
+            cachedChatDrawable = null
+            return null
+        }
 
         val state = wallpaperCache.currentState()
         val hasBitmap = state.chatOverrideBitmap != null ||
@@ -282,6 +288,11 @@ class FrostThemeInterceptor(
             state.blurredBitmap != null
         if (!hasBitmap) return null
 
+        cachedChatDrawable?.let { return it }
+        return createChatDrawable().also { cachedChatDrawable = it }
+    }
+
+    private fun createChatDrawable(): GlobalWallpaperChatDrawable {
         return GlobalWallpaperChatDrawable(
             bitmapProvider = {
                 val latest = wallpaperCache.currentState()
@@ -295,7 +306,7 @@ class FrostThemeInterceptor(
             scrimColorProvider = {
                 val p = ensurePalette().profile
                 // Slightly gentler scrim inside ChatActivity so bubbles pop clearly over the wallpaper.
-                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * 0.75f).coerceIn(0f, 0.7f))
+                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * 0.60f).coerceIn(0f, 0.55f))
             }
         )
     }
@@ -313,6 +324,8 @@ class FrostThemeInterceptor(
         )
         val changed = nextPalette != activePalette
         activePalette = nextPalette
+        // Rotate cached Drawable identity so SizeNotifierFrameLayout.getNewDrawable() picks up changes cleanly.
+        cachedChatDrawable = if (nextPalette.active) createChatDrawable() else null
 
         mainHandler.post {
             syncWallpaperView()
