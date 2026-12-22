@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: "Build variant (debug for daily testing, standalone for release APK)"
+        description: "Build variant (public build has no personal TG_APP_ID; fork and set your own secrets)"
         required: true
         default: "debug"
         type: choice
@@ -28,10 +28,10 @@ on:
           - arm64-v8a
           - arm64-v8a,armeabi-v7a
           - arm64-v8a,armeabi-v7a,x86,x86_64
-      skip_apk_build:
-        description: "Only run :custom_ui unit tests without compiling full APK"
+      build_apk:
+        description: "Also build full APK artifact (default false on push for fast unit-test CI)"
         required: false
-        default: false
+        default: true
         type: boolean
 
 concurrency:
@@ -40,9 +40,9 @@ concurrency:
 
 jobs:
   build:
-    name: Test & Build TeleFrost (${{ inputs.build_type || 'debug' }})
+    name: CI (${{ github.event_name == 'workflow_dispatch' && inputs.build_apk && inputs.build_type || 'unit-tests' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
 
     env:
       ANDROID_API_LEVEL: "36"
@@ -51,11 +51,11 @@ jobs:
       ANDROID_CMAKE_VERSION: "3.22.1"
       BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
       ABI_FILTERS: ${{ inputs.abi_filters || 'arm64-v8a' }}
+      SHOULD_BUILD_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_apk }}
 
     steps:
       - name: Free disk space on runner
         run: |
-          df -h
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/system-images /opt/hostedtoolcache/CodeQL || true
           df -h
 
@@ -66,7 +66,7 @@ jobs:
           fetch-depth: 1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -115,6 +115,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Cache native CMake build outputs
+        if: env.SHOULD_BUILD_APK == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -124,28 +125,28 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cxx-${{ env.ANDROID_NDK_VERSION }}-${{ env.ABI_FILTERS }}-
 
-      - name: Prepare signing keystore (if provided)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/config/frost-release.keystore
-            echo "RELEASE_STORE_FILE=../TMessagesProj/config/frost-release.keystore" >> "$GITHUB_ENV"
-            echo "Loaded custom keystore from KEYSTORE_BASE64 secret."
-          else
-            echo "::warning::KEYSTORE_BASE64 secret is not set; falling back to repository placeholder keystore."
-          fi
-
-      - name: Run :custom_ui JVM unit tests (fast fail)
-        env:
-          TG_APP_ID: ${{ secrets.TG_APP_ID }}
-          TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
+      - name: Run :custom_ui JVM unit tests (with Maven 429 retry)
         run: |
           chmod +x ./gradlew
-          ./gradlew :custom_ui:testDebugUnitTest \
-            --no-daemon \
-            --stacktrace \
-            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew :custom_ui:testDebugUnitTest \
+              -PFROST_ABI_FILTERS="$ABI_FILTERS" \
+              --no-daemon \
+              --stacktrace \
+              -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" 2>&1 | tee /tmp/gradle-test.log
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ] && grep -Eq "status code 429|Too Many Requests|Connection reset|Read timed out" /tmp/gradle-test.log; then
+              echo "::warning::Transient network/429 error on attempt $attempt, retrying in 20s..."
+              sleep 20
+            else
+              exit "$rc"
+            fi
+          done
 
       - name: Upload :custom_ui unit test report
         if: always()
@@ -156,8 +157,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Build TeleFrost APK
-        if: ${{ !inputs.skip_apk_build }}
+      - name: Prepare signing keystore (if provided)
+        if: env.SHOULD_BUILD_APK == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/config/frost-release.keystore
+            echo "RELEASE_STORE_FILE=../TMessagesProj/config/frost-release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build TeleFrost APK (single-ABI filtered)
+        if: env.SHOULD_BUILD_APK == 'true'
         env:
           TG_APP_ID: ${{ secrets.TG_APP_ID }}
           TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
@@ -175,12 +186,11 @@ jobs:
           ./gradlew "$GRADLE_TASK" \
             -PFROST_ABI_FILTERS="$ABI_FILTERS" \
             --no-daemon \
-            --max-workers=2 \
             --stacktrace \
-            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g"
 
       - name: Package output APK artifact
-        if: ${{ !inputs.skip_apk_build }}
+        if: env.SHOULD_BUILD_APK == 'true'
         run: |
           mkdir -p dist-apk
           ABI_TAG=$(echo "$ABI_FILTERS" | tr ',' '-')
@@ -193,7 +203,7 @@ jobs:
           ls -lh dist-apk/
 
       - name: Upload TeleFrost APK Artifact
-        if: ${{ !inputs.skip_apk_build }}
+        if: env.SHOULD_BUILD_APK == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TeleFrost-${{ env.BUILD_TYPE }}-${{ github.run_number }}
