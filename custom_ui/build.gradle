@@ -90,7 +90,8 @@ dependencies {
     }
     debugImplementation 'androidx.compose.ui:ui-tooling'
 
-    // Explicit compile classpath declarations for BaseFragment <-> Compose ViewTree bridge (AGP 9).
+    // Explicit compile classpath declarations for BaseFragment <-> Compose & LaunchActivity bridge (AGP 9).
+    implementation 'androidx.fragment:fragment:1.5.7'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
     implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
