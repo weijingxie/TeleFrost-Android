@@ -508,7 +508,7 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                                         .background(if (dark) Color(0x18FFFFFF) else Color(0x0E0F172A))
                                         .clickable {
                                             uiScope.launch {
-                                                CustomHookBootstrap.getTranslationController()?.getManager()?.clearCache()
+                                                CustomHookBootstrap.getTranslationController()?.getManager()?.clearAllCaches()
                                                 cacheCount = 0
                                                 testStatus = "本地翻译缓存已清空"
                                             }
