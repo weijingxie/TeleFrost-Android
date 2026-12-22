@@ -2885,8 +2885,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        // [CUSTOM-HOOK-START: mode-aware bottom dock padding]
+        boolean frostShowDock = hasMainTabs && org.telegram.messenger.CustomHookBridge.getNavigationShell().shouldShowBottomDock();
+        additionNavigationBarHeight = frostShowDock ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
+        additionFloatingButtonOffset = frostShowDock ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        // [CUSTOM-HOOK-END]
 
         return true;
     }
@@ -11178,10 +11181,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
-            if (folderId == 0 && isAllChatsUnreadOnlyList()) {
-                return messagesController.dialogsUnreadOnly;
+            ArrayList<TLRPC.Dialog> defaultDialogs = (folderId == 0 && isAllChatsUnreadOnlyList())
+                    ? messagesController.dialogsUnreadOnly
+                    : messagesController.getDialogs(folderId);
+            // [CUSTOM-HOOK-START: Tab 1 channel and bot filter on default main list]
+            if (folderId == 0 && !onlySelect && communityId == 0) {
+                return org.telegram.messenger.CustomHookBridge.getDialogsFilter().filterMainDialogs(currentAccount, folderId, defaultDialogs);
             }
-            return messagesController.getDialogs(folderId);
+            // [CUSTOM-HOOK-END]
+            return defaultDialogs;
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;
         } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {

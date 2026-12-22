@@ -3,10 +3,14 @@ package com.telefrost.customui.host
 import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -21,22 +25,43 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.telefrost.customui.theme.FrostComposeTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.telegram.messenger.CustomHookBridge
 import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.ActionBar.EdgeToEdgeSupportMode
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.MainTabsActivity
 
 /**
- * Bridges Telegram's non-AndroidX BaseFragment (hosted inside plain Activity LaunchActivity)
- * to Jetpack Compose by providing ViewTree LifecycleOwner, ViewModelStoreOwner, and
- * SavedStateRegistryOwner.
+ * Bridges Telegram's non-AndroidX BaseFragment (hosted inside plain Activity LaunchActivity
+ * or MainTabsActivity's ViewPager) to Jetpack Compose by providing ViewTree LifecycleOwner,
+ * ViewModelStoreOwner, SavedStateRegistryOwner, edge-to-edge support, and tab scroll/refresh hooks.
  */
 abstract class ComposeHostFragment @JvmOverloads constructor(
     args: Bundle? = null
-) : BaseFragment(args), LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+) : BaseFragment(args),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner,
+    MainTabsActivity.TabFragmentDelegate {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     private val fragmentViewModelStore = ViewModelStore()
     private var lifecycleCreated = false
     private var lifecycleDestroyed = false
+    private var activeComposeView: ComposeView? = null
+
+    protected var isTelegramDarkTheme: Boolean by mutableStateOf(resolveTelegramDark())
+        private set
+
+    private val _scrollToTopTick = MutableStateFlow(0)
+    protected val scrollToTopTick: StateFlow<Int> = _scrollToTopTick.asStateFlow()
+
+    private val _tabAppearTick = MutableStateFlow(0)
+    protected val tabAppearTick: StateFlow<Int> = _tabAppearTick.asStateFlow()
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry
@@ -47,13 +72,34 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
 
-    /**
-     * Override to return true only if a screen explicitly wants Telegram's legacy ActionBar.
-     */
     protected open fun shouldShowNativeActionBar(): Boolean = false
 
     @Composable
     protected abstract fun Content()
+
+    override fun isSupportEdgeToEdge(): Boolean = true
+
+    override fun getEdgeToEdgeSupportMode(): EdgeToEdgeSupportMode = EdgeToEdgeSupportMode.FULL
+
+    override fun isLightStatusBar(): Boolean = !resolveTelegramDark()
+
+    override fun canParentTabsSlide(ev: MotionEvent?, forward: Boolean): Boolean {
+        return CustomHookBridge.getNavigationShell().canSwipeTabs()
+    }
+
+    override fun onParentScrollToTop() {
+        _scrollToTopTick.value = _scrollToTopTick.value + 1
+    }
+
+    override fun onParentTabAppear() {
+        isTelegramDarkTheme = resolveTelegramDark()
+        _tabAppearTick.value = _tabAppearTick.value + 1
+    }
+
+    override fun onThemeColorsChanged() {
+        super.onThemeColorsChanged()
+        isTelegramDarkTheme = resolveTelegramDark()
+    }
 
     override fun onFragmentCreate(): Boolean {
         hasOwnBackground = true
@@ -63,6 +109,7 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
 
     override fun createView(context: Context): View {
         hasOwnBackground = true
+        isTelegramDarkTheme = resolveTelegramDark()
         ensureLifecycleCreated()
 
         if (!shouldShowNativeActionBar()) {
@@ -87,19 +134,28 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
             )
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                FrostComposeTheme {
+                FrostComposeTheme(darkTheme = isTelegramDarkTheme) {
                     Content()
                 }
             }
         }
+        activeComposeView = composeView
 
         root.addView(composeView)
         fragmentView = root
         return root
     }
 
+    override fun clearViews() {
+        activeComposeView?.disposeComposition()
+        activeComposeView = null
+        super.clearViews()
+    }
+
     override fun onResume() {
         super.onResume()
+        isTelegramDarkTheme = resolveTelegramDark()
+        _tabAppearTick.value = _tabAppearTick.value + 1
         ensureLifecycleCreated()
         if (lifecycleDestroyed) return
         when (lifecycleRegistry.currentState) {
@@ -131,6 +187,8 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
     }
 
     override fun onFragmentDestroy() {
+        activeComposeView?.disposeComposition()
+        activeComposeView = null
         if (!lifecycleDestroyed) {
             lifecycleDestroyed = true
             if (lifecycleCreated && lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
@@ -147,5 +205,9 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
         savedStateRegistryController.performAttach()
         savedStateRegistryController.performRestore(arguments)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+    }
+
+    private fun resolveTelegramDark(): Boolean {
+        return runCatching { Theme.isCurrentThemeDark() }.getOrDefault(false)
     }
 }

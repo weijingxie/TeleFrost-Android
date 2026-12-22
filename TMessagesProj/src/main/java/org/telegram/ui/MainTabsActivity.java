@@ -101,7 +101,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
      */
     private int positionChats() {
-        return newsTabShown ? 1 : 0;
+        // [CUSTOM-HOOK-START: custom 4-tab chats slot]
+        return org.telegram.messenger.CustomHookBridge.getNavigationShell().getChatsTabPosition(newsTabShown ? 1 : 0);
+        // [CUSTOM-HOOK-END]
     }
     private int positionNewsOrContacts() {
         return newsTabShown ? 0 : 1;
@@ -452,6 +454,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        // [CUSTOM-HOOK-START: custom frosted 4-tab bottom dock]
+        if (getParentActivity() != null && org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled()) {
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().attachMainTabsDock(getParentActivity(), this, contentView, tabsViewWrapper, fadeView, viewPager, tabsViewBackground);
+        }
+        // [CUSTOM-HOOK-END]
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -472,6 +479,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         final int unreadCount = MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
+        // [CUSTOM-HOOK-START: custom bottom dock unread badge]
+        org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsUnreadCountChanged(unreadCount);
+        // [CUSTOM-HOOK-END]
         if (unreadCount > 0) {
             final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
             tabs[INDEX_CHATS].setCounter(unreadCountFmt, false, animated);
@@ -809,8 +819,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
+            // [CUSTOM-HOOK-START: custom dock active tab sync]
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsPositionChanged(currentPosition, currentPosition);
+            boolean frostCustomShell = org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled();
+            // [CUSTOM-HOOK-END]
             checkReplacedFragments(true);
-            if (currentPosition != POSITION_PROFILE) {
+            if (currentPosition != POSITION_PROFILE && !frostCustomShell) {
                 dropFragmentAtPosition(POSITION_PROFILE);
             }
             if (pendingFolderId != null && currentPosition == positionChats() && dialogsActivity != null) {
@@ -831,6 +845,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (tabsView != null) {
             final float position = viewPager.getPositionAnimated();
+            // [CUSTOM-HOOK-START: custom dock scroll progress sync]
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsPositionChanged(Math.round(position), position);
+            // [CUSTOM-HOOK-END]
             setGestureSelectedOverride(position, isDragByGesture);
             if (isDragByGesture) {
                 selectTab(Math.round(position), true);
@@ -850,6 +867,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected int getStartPosition() {
+        // [CUSTOM-HOOK-START: mode-aware initial tab]
+        if (org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled()) {
+            return org.telegram.messenger.CustomHookBridge.getNavigationShell().getInitialTabIndex();
+        }
+        // [CUSTOM-HOOK-END]
         return positionChats();
     }
 
@@ -884,6 +906,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected BaseFragment createBaseFragmentAt(int position) {
+        // [CUSTOM-HOOK-START: custom 4-tab Compose pages]
+        Object customTab = org.telegram.messenger.CustomHookBridge.getNavigationShell().createTabFragment(position, currentAccount);
+        if (customTab instanceof BaseFragment) return (BaseFragment) customTab;
+        // [CUSTOM-HOOK-END]
         if (position == positionNewsOrContacts()) {
             if (newsTabShown) {
                 return new NewsActivity();
@@ -985,6 +1011,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean canScrollInternal(MotionEvent ev, boolean forward) {
+        // [CUSTOM-HOOK-START: lock tab swipe in minimalist mode]
+        if (!org.telegram.messenger.CustomHookBridge.getNavigationShell().canSwipeTabs()) return false;
+        // [CUSTOM-HOOK-END]
         final BaseFragment fragment = getCurrentVisibleFragment();
         if (fragment instanceof TabFragmentDelegate) {
             final TabFragmentDelegate delegate = (TabFragmentDelegate) fragment;
@@ -1097,6 +1126,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /** News or Contacts, Calls or Settings: the tabs and their pages follow the news_feed app config and the user's Calls tab setting. */
     private void checkOptionalTabs() {
+        // [CUSTOM-HOOK-START: keep custom 4-tab slots stable]
+        if (org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled()) return;
+        // [CUSTOM-HOOK-END]
         final boolean news = getMessagesController().newsFeedAllowed();
         final boolean calls = getMessagesController().callsTabShown();
         final boolean newsChanged = news != newsTabShown, callsChanged = calls != callsTabShown;
@@ -1210,6 +1242,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        // [CUSTOM-HOOK-START: release custom dock refs]
+        org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsDestroyed(this);
+        // [CUSTOM-HOOK-END]
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1278,6 +1313,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         @Override
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);
+            // [CUSTOM-HOOK-START: sync custom dock visibility]
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsVisibilityChanged(visible);
+            // [CUSTOM-HOOK-END]
         }
     }
 
@@ -1460,6 +1498,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         try {
             super.onThemeColorsChanged();
             blur3_updateColors();
+            // [CUSTOM-HOOK-START: sync custom dock theme]
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onMainTabsThemeUpdated();
+            // [CUSTOM-HOOK-END]
         } catch (Exception e) {
             FileLog.e(e);
         }

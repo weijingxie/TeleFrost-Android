@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 import android.view.ViewGroup;
+
+import java.util.ArrayList;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -54,6 +57,66 @@ public final class CustomHookBridge {
         void onNavigationStackChanged(int stackSize, @Nullable String topFragmentClassName);
 
         boolean shouldAllowNativeDrawer();
+
+        default boolean shouldShowBottomDock() {
+            return true;
+        }
+
+        default int getInitialTabIndex() {
+            return 0;
+        }
+
+        default int getChatsTabPosition(int defaultPosition) {
+            return defaultPosition;
+        }
+
+        default boolean canSwipeTabs() {
+            return true;
+        }
+
+        @Nullable
+        default Object createTabFragment(int position, int currentAccount) {
+            return null;
+        }
+
+        default void attachMainTabsDock(
+                @NonNull Activity activity,
+                @NonNull Object mainTabsFragment,
+                @NonNull ViewGroup contentView,
+                @NonNull View nativeTabsWrapper,
+                @Nullable View nativeFadeView,
+                @Nullable View viewPager,
+                @Nullable Drawable glassBackground
+        ) {
+        }
+
+        default void onMainTabsPositionChanged(int position, float animatedPosition) {
+        }
+
+        default void onMainTabsUnreadCountChanged(int unreadCount) {
+        }
+
+        default void onMainTabsVisibilityChanged(boolean visible) {
+        }
+
+        default void onMainTabsThemeUpdated() {
+        }
+
+        default void onMainTabsDestroyed(@NonNull Object mainTabsFragment) {
+        }
+
+        default void onActivityDestroyed(@NonNull Activity activity) {
+        }
+
+        default boolean handleBackPressed(@NonNull Activity activity) {
+            return false;
+        }
+
+        default void openMinimalistDrawer(@NonNull Activity activity) {
+        }
+
+        default void openModeAndThemeStudio(@NonNull Activity activity) {
+        }
     }
 
     public interface DialogsFilterDelegate {
@@ -65,6 +128,15 @@ public final class CustomHookBridge {
                 boolean isChannel,
                 boolean isBot
         );
+
+        @NonNull
+        default <T> ArrayList<T> filterMainDialogs(
+                int currentAccount,
+                int folderId,
+                @NonNull ArrayList<T> dialogs
+        ) {
+            return dialogs;
+        }
     }
 
     public interface TranslationHookDelegate {

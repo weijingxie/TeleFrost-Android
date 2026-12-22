@@ -25,6 +25,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.rememberHazeState
+import org.telegram.ui.ActionBar.Theme
 
 @Composable
 fun rememberFrostHazeState(): HazeState = rememberHazeState()
@@ -40,7 +41,7 @@ fun Modifier.frostGlassSurface(
     shape: Shape = RoundedCornerShape(18.dp),
     isNavigationChrome: Boolean = false,
     skin: SkinConfig? = null,
-    darkTheme: Boolean = isSystemInDarkTheme()
+    darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme())
 ): Modifier {
     val liveSkin by CustomHookBootstrap.skinConfig.collectAsState()
     val effectiveSkin = skin ?: liveSkin
@@ -102,13 +103,15 @@ fun FrostGlassCard(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     cornerRadius: Dp = 18.dp,
+    darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier.frostGlassSurface(
             hazeState = hazeState,
             shape = RoundedCornerShape(cornerRadius),
-            isNavigationChrome = false
+            isNavigationChrome = false,
+            darkTheme = darkTheme
         ),
         content = content
     )
@@ -119,13 +122,15 @@ fun FrostGlassBar(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     shape: Shape = RoundedCornerShape(28.dp),
+    darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier.frostGlassSurface(
             hazeState = hazeState,
             shape = shape,
-            isNavigationChrome = true
+            isNavigationChrome = true,
+            darkTheme = darkTheme
         ),
         content = content
     )

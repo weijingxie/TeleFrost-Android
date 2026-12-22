@@ -7,7 +7,9 @@ import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
 import com.telefrost.customui.BuildConfig
+import com.telefrost.customui.config.AppMode
 import com.telefrost.customui.config.ConfigRepository
+import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.PerformanceTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -28,6 +30,8 @@ internal class SkinDebugReceiver(
         if (!BuildConfig.DEBUG || intent?.action != ACTION_DEBUG_SKIN) return
 
         val tierName = intent.getStringExtra(EXTRA_TIER)
+        val modeName = intent.getStringExtra(EXTRA_MODE)
+        val dockStyleName = intent.getStringExtra(EXTRA_DOCK_STYLE)
         val hasGlassEnabled = intent.hasExtra(EXTRA_GLASS_ENABLED)
         val glassEnabled = intent.getBooleanExtra(EXTRA_GLASS_ENABLED, true)
         val hasScrim = intent.hasExtra(EXTRA_SCRIM_ALPHA)
@@ -42,7 +46,14 @@ internal class SkinDebugReceiver(
                 val nextTier = tierName?.let {
                     runCatching { PerformanceTier.valueOf(it) }.getOrNull()
                 } ?: current.performanceTier
+                val nextMode = modeName?.let {
+                    runCatching { AppMode.valueOf(it) }.getOrNull()
+                } ?: current.appMode
+                val nextDockStyle = dockStyleName?.let {
+                    runCatching { DockStyle.valueOf(it) }.getOrNull()
+                } ?: current.layout.dockStyle
                 current.copy(
+                    appMode = nextMode,
                     performanceTier = nextTier,
                     glass = current.glass.copy(
                         enabled = if (hasGlassEnabled) glassEnabled else current.glass.enabled,
@@ -51,10 +62,13 @@ internal class SkinDebugReceiver(
                     wallpaper = current.wallpaper.copy(
                         scrimAlpha = if (hasScrim && scrimAlpha >= 0f) scrimAlpha else current.wallpaper.scrimAlpha,
                         darkModeDimming = if (hasDimming && darkDimming >= 0f) darkDimming else current.wallpaper.darkModeDimming
+                    ),
+                    layout = current.layout.copy(
+                        dockStyle = nextDockStyle
                     )
                 )
             }
-            Log.i(TAG, "Updated live SkinConfig via ADB broadcast: tier=$tierName")
+            Log.i(TAG, "Updated live SkinConfig via ADB broadcast: tier=$tierName mode=$modeName dockStyle=$dockStyleName")
         }
     }
 
@@ -62,6 +76,8 @@ internal class SkinDebugReceiver(
         private const val TAG = "TeleFrostSkinDebug"
         const val ACTION_DEBUG_SKIN = "com.telefrost.DEBUG_SKIN"
         const val EXTRA_TIER = "tier"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_DOCK_STYLE = "dockStyle"
         const val EXTRA_GLASS_ENABLED = "glassEnabled"
         const val EXTRA_SCRIM_ALPHA = "scrimAlpha"
         const val EXTRA_SURFACE_ALPHA = "surfaceAlpha"

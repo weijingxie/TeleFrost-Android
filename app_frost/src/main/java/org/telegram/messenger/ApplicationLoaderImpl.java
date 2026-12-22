@@ -6,6 +6,8 @@ import com.telefrost.customui.bridge.CustomHookBootstrap;
 import com.telefrost.messenger.BuildConfig;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.twidget.WidgetEngineService;
 
 /**
@@ -41,5 +43,25 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     @Override
     public boolean showUpdateAppPopup(Context context, TLRPC.TL_help_appUpdate update, int account) {
         return false;
+    }
+
+    @Override
+    public void addItemOptions(ItemOptions itemOptions) {
+        if (itemOptions == null || LaunchActivity.instance == null) {
+            return;
+        }
+        itemOptions.addGap();
+        itemOptions.add(org.telegram.messenger.R.drawable.msg_customize, "模式与装扮中心", () -> {
+            if (LaunchActivity.instance != null) {
+                CustomHookBridge.getNavigationShell().openModeAndThemeStudio(LaunchActivity.instance);
+            }
+        });
+        if (CustomHookBridge.getNavigationShell().shouldAllowNativeDrawer()) {
+            itemOptions.add(org.telegram.messenger.R.drawable.msg_folders, "打开极简侧边栏", () -> {
+                if (LaunchActivity.instance != null) {
+                    CustomHookBridge.getNavigationShell().openMinimalistDrawer(LaunchActivity.instance);
+                }
+            });
+        }
     }
 }

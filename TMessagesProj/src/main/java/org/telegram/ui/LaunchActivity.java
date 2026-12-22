@@ -501,6 +501,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         org.telegram.messenger.CustomHookBridge.getThemeHook().attachRootWallpaper(this, frameLayout);
         // [CUSTOM-HOOK-END]
         frameLayout.addView(drawerLayoutContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        // [CUSTOM-HOOK-START: minimalist slide-out drawer shell]
+        org.telegram.messenger.CustomHookBridge.getNavigationShell().attachBottomShell(this, frameLayout);
+        // [CUSTOM-HOOK-END]
 
         themeSwitchSunView = new ImageView(this) {
             @Override
@@ -536,6 +539,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         actionBarLayout.setFragmentStack(mainFragmentsStack);
         actionBarLayout.setFragmentStackChangedListener(() -> {
             checkSystemBarColors(true, false);
+            // [CUSTOM-HOOK-START: navigation stack change notify]
+            BaseFragment frostTop = getLastFragment();
+            org.telegram.messenger.CustomHookBridge.getNavigationShell().onNavigationStackChanged(actionBarLayout.getFragmentStack().size(), frostTop != null ? frostTop.getClass().getName() : null);
+            // [CUSTOM-HOOK-END]
             if (getLastFragment() != null && getLastFragment().getLastStoryViewer() != null) {
                 getLastFragment().getLastStoryViewer().updatePlayingMode();
             }
@@ -7123,8 +7130,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onDestroy() {
         GramWalletStorageAuth.onActivityDestroyed(this);
-        // [CUSTOM-HOOK-START: release global wallpaper activity ref]
+        // [CUSTOM-HOOK-START: release global wallpaper and nav shell refs]
         org.telegram.messenger.CustomHookBridge.getThemeHook().onActivityDestroyed(this);
+        org.telegram.messenger.CustomHookBridge.getNavigationShell().onActivityDestroyed(this);
         // [CUSTOM-HOOK-END]
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
@@ -8624,6 +8632,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     public boolean onBackPressed(boolean invoked) {
+        // [CUSTOM-HOOK-START: dismiss minimalist drawer on back]
+        if (invoked && org.telegram.messenger.CustomHookBridge.getNavigationShell().handleBackPressed(this)) return false;
+        // [CUSTOM-HOOK-END]
         if (FloatingDebugController.onBackPressed(invoked)) {
             return false;
         }
