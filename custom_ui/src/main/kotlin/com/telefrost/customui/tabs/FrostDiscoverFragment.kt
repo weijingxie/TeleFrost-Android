@@ -131,7 +131,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                             Text(
                                 text = "发现 · 频道",
                                 fontSize = 26.sp,
@@ -141,7 +141,9 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                             Text(
                                 text = "已订阅 ${channels.size} 个频道 · 原 Tab 1 频道自动归集至此",
                                 fontSize = 13.sp,
-                                color = secondaryText
+                                color = secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Box(
@@ -154,6 +156,8 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                 text = if (skin.appMode == AppMode.READER) "沉浸阅读" else modeInfo.displayNameZh.take(4),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
                                 color = if (dark) Color(0xFF93C5FD) else accent
                             )
                         }
@@ -360,11 +364,12 @@ class FrostDiscoverFragment : ComposeHostFragment() {
     private fun loadSubscribedChannels(account: Int): List<ChannelPreviewItem> {
         return runCatching {
             val mc = AccountInstance.getInstance(account).messagesController
-            val rawDialogs = ArrayList(mc.dialogsChannelsOnly)
-            val result = ArrayList<ChannelPreviewItem>(rawDialogs.size)
+            val rawDialogs = ArrayList(mc.getAllDialogs())
+            val seen = HashSet<Long>()
+            val result = ArrayList<ChannelPreviewItem>()
             for (dialog in rawDialogs) {
                 val chatId = -dialog.id
-                if (chatId <= 0L) continue
+                if (chatId <= 0L || !seen.add(chatId)) continue
                 val chat = mc.getChat(chatId) ?: continue
                 if (!ChatObject.isChannelAndNotMegaGroup(chat)) continue
                 val topMsg = mc.dialogMessage.get(dialog.id)?.firstOrNull()

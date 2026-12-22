@@ -324,8 +324,9 @@ class FrostBottomDockView(
                     } else {
                         drawStaticBlurredWallpaperSlice(canvas)
                     }
-                    val tintAlpha = (currentSkin.glass.surfaceAlpha * 0.72f).coerceIn(0.28f, 0.72f)
-                    val tintBase = if (isDarkTheme) Color.parseColor("#0E1826") else Color.parseColor("#F8FBFF")
+                    // Keep navigation chrome dense enough so scrolling Compose cards behind the pill never clash with labels.
+                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.24f).coerceIn(0.68f, 0.88f)
+                    val tintBase = if (isDarkTheme) Color.parseColor("#0D1724") else Color.parseColor("#F5FAFF")
                     fillPaint.color = ContrastGuard.withAlpha(tintBase, tintAlpha)
                     canvas.drawRect(outerRect, fillPaint)
                 }

@@ -375,9 +375,11 @@ class FrostSpaceFragment : ComposeHostFragment() {
     private fun loadBotDialogs(account: Int): List<BotShortcutItem> {
         return runCatching {
             val mc = AccountInstance.getInstance(account).messagesController
-            val rawDialogs = ArrayList(mc.dialogsUsersOnly)
+            val rawDialogs = ArrayList(mc.getAllDialogs())
+            val seen = HashSet<Long>()
             val result = ArrayList<BotShortcutItem>()
             for (dialog in rawDialogs) {
+                if (dialog.id <= 0L || !seen.add(dialog.id)) continue
                 val user = mc.getUser(dialog.id) ?: continue
                 if (!user.bot) continue
                 result.add(
