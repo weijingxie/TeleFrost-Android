@@ -128,10 +128,11 @@ android {
         }
 
         release {
-            storeFile file(resolveSigningProp("RELEASE_STORE_FILE", "../TMessagesProj/config/release.keystore"))
-            storePassword resolveSigningProp("RELEASE_STORE_PASSWORD", RELEASE_STORE_PASSWORD)
-            keyAlias resolveSigningProp("RELEASE_KEY_ALIAS", RELEASE_KEY_ALIAS)
-            keyPassword resolveSigningProp("RELEASE_KEY_PASSWORD", RELEASE_KEY_PASSWORD)
+            def configuredStore = resolveSigningProp("RELEASE_STORE_FILE", null)
+            storeFile = configuredStore ? file(configuredStore) : null
+            storePassword resolveSigningProp("RELEASE_STORE_PASSWORD", null)
+            keyAlias resolveSigningProp("RELEASE_KEY_ALIAS", null)
+            keyPassword resolveSigningProp("RELEASE_KEY_PASSWORD", null)
         }
     }
 
@@ -197,6 +198,15 @@ android {
 
 telegramApp {
     apkName = "TeleFrost.apk"
+}
+
+tasks.matching { it.name in ["preAfatReleaseBuild", "preAfatStandaloneBuild"] }.configureEach {
+    doFirst {
+        def signing = android.signingConfigs.release
+        if (!signing.storeFile?.isFile() || !signing.storePassword || !signing.keyAlias || !signing.keyPassword) {
+            throw new GradleException("Configure Release signing via environment variables or local.properties.")
+        }
+    }
 }
 
 apply plugin: 'com.google.gms.google-services'

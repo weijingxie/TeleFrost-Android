@@ -349,7 +349,7 @@ task checkCustomCredentials {
         def isReleaseLikeFrost = requireCreds || project.gradle.startParameter.taskNames.any {
             it.contains("app_frost") && (it.contains("Standalone") || it.contains("Release"))
         }
-        if (appId <= 0 || appHash.isEmpty()) {
+        if (appId <= 0 || !(appHash ==~ /[0-9a-fA-F]{32}/)) {
             if (isReleaseLikeFrost) {
                 throw new GradleException("Missing or invalid TG_APP_ID / TG_APP_HASH (check for BOM/whitespace). Provide valid credentials via GitHub Secrets, -PTG_APP_ID/-PTG_APP_HASH, or local.properties.")
             } else {
