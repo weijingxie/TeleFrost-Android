@@ -9,44 +9,27 @@ import org.junit.Test
 class AppModePolicyTest {
 
     @Test
-    fun allInOneMode_showsDock_hidesDrawer_startsOnChats_andFiltersTab1() {
-        val behavior = AppModePolicy.resolve(AppMode.ALL_IN_ONE)
-        assertTrue(behavior.showBottomDock)
-        assertFalse(behavior.allowMinimalistDrawer)
-        assertTrue(behavior.allowTabSwipe)
-        assertEquals(FrostTab.CHATS.index, behavior.initialTabIndex)
-        assertTrue(behavior.filterTab1ChannelsAndBots)
-        assertFalse(behavior.reduceExtraTransitions)
+    fun allLegacyAppModes_resolveToUnifiedFourTabShell() {
+        for (mode in AppMode.entries) {
+            val behavior = AppModePolicy.resolve(mode)
+            assertTrue(behavior.showBottomDock)
+            assertFalse(behavior.allowMinimalistDrawer)
+            assertTrue(behavior.allowTabSwipe)
+            assertEquals(FrostTab.CHATS.index, behavior.initialTabIndex)
+        }
     }
 
     @Test
-    fun minimalistMode_hidesDock_restoresDrawer_locksSwipe_andReleasesTab1Filter() {
-        val behavior = AppModePolicy.resolve(AppMode.MINIMALIST)
-        assertFalse(behavior.showBottomDock)
-        assertTrue(behavior.allowMinimalistDrawer)
-        assertFalse(behavior.allowTabSwipe)
-        assertEquals(FrostTab.CHATS.index, behavior.initialTabIndex)
-        assertFalse(behavior.filterTab1ChannelsAndBots)
-        assertTrue(behavior.reduceExtraTransitions)
-    }
-
-    @Test
-    fun readerMode_showsDock_startsOnDiscover_andFiltersTab1() {
-        val behavior = AppModePolicy.resolve(AppMode.READER)
-        assertTrue(behavior.showBottomDock)
-        assertFalse(behavior.allowMinimalistDrawer)
-        assertTrue(behavior.allowTabSwipe)
-        assertEquals(FrostTab.DISCOVER.index, behavior.initialTabIndex)
-        assertTrue(behavior.filterTab1ChannelsAndBots)
-    }
-
-    @Test
-    fun frostTabIndices_coverFourDistinctSlots() {
+    fun frostTabIndices_matchV2FourTabIsolationSpec() {
         assertEquals(4, FrostTab.COUNT)
         assertEquals(FrostTab.CHATS, FrostTab.fromIndex(0))
-        assertEquals(FrostTab.DISCOVER, FrostTab.fromIndex(1))
-        assertEquals(FrostTab.SPACE, FrostTab.fromIndex(2))
-        assertEquals(FrostTab.ME, FrostTab.fromIndex(3))
+        assertEquals("消息", FrostTab.CHATS.labelZh)
+        assertEquals(FrostTab.INTEL, FrostTab.fromIndex(1))
+        assertEquals("情报流", FrostTab.INTEL.labelZh)
+        assertEquals(FrostTab.DISCOVER, FrostTab.fromIndex(2))
+        assertEquals("发现", FrostTab.DISCOVER.labelZh)
+        assertEquals(FrostTab.SETTINGS, FrostTab.fromIndex(3))
+        assertEquals("设置", FrostTab.SETTINGS.labelZh)
         assertEquals(FrostTab.CHATS, FrostTab.fromIndex(99))
     }
 }

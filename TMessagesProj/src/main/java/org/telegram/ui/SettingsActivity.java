@@ -794,6 +794,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
+        // [CUSTOM-HOOK-START: two native-styled secondary entries in SettingsActivity]
+        items.add(SettingCell.Factory.of(9910, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_chat, "外观与布局", "深邃毛玻璃、全局壁纸与多布局预设"));
+        items.add(SettingCell.Factory.of(9911, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_features, "硬核魔改", "防撤回、幽灵模式、去广告、一键翻译与多账号"));
+        items.add(UItem.asShadow(null));
+        // [CUSTOM-HOOK-END]
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
@@ -907,6 +912,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            // [CUSTOM-HOOK-START: dispatch Appearance and Hardcore Mods secondary pages]
+            case 9910:
+                if (getParentActivity() != null) org.telegram.messenger.CustomHookBridge.getNavigationShell().openAppearanceStudio(getParentActivity());
+                break;
+            case 9911:
+                if (getParentActivity() != null) org.telegram.messenger.CustomHookBridge.getNavigationShell().openHardcoreMods(getParentActivity());
+                break;
+            // [CUSTOM-HOOK-END]
             case 1:
                 presentSettingFragment(new UserInfoActivity());
                 break;

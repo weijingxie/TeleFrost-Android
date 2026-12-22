@@ -75,7 +75,7 @@ object CustomHookBootstrap {
         val navController = FrostNavigationController(repo, cache, scope)
         navigationController = navController
 
-        val filterController = FrostDialogsFilterController { _skinConfig.value.appMode }
+        val filterController = FrostDialogsFilterController()
         dialogsFilterController = filterController
 
         val translationCache = SqliteTranslationCacheStore(application.applicationContext)

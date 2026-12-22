@@ -440,10 +440,19 @@ class FrostBottomDockView(
                     }
                     canvas.drawPath(tailPath, iconPaint)
                 }
+                FrostTab.INTEL -> {
+                    // Rounded intel/news feed card with headline & content lines
+                    val card = RectF(cx - r * 0.92f, cy - r * 0.85f, cx + r * 0.92f, cy + r * 0.85f)
+                    if (filled) canvas.drawRoundRect(card, dp(3f), dp(3f), iconFillPaint)
+                    canvas.drawRoundRect(card, dp(3f), dp(3f), iconPaint)
+                    canvas.drawLine(cx - r * 0.50f, cy - r * 0.30f, cx + r * 0.50f, cy - r * 0.30f, iconPaint)
+                    canvas.drawLine(cx - r * 0.50f, cy + r * 0.12f, cx + r * 0.45f, cy + r * 0.12f, iconPaint)
+                    canvas.drawLine(cx - r * 0.50f, cy + r * 0.48f, cx + r * 0.12f, cy + r * 0.48f, iconPaint)
+                }
                 FrostTab.DISCOVER -> {
-                    // Compass / channel feed diamond inside ring
-                    if (filled) canvas.drawCircle(cx, cy, r * 0.94f, iconFillPaint)
-                    canvas.drawCircle(cx, cy, r * 0.94f, iconPaint)
+                    // Compass / channel & group discovery ring with needle
+                    if (filled) canvas.drawCircle(cx, cy, r * 0.92f, iconFillPaint)
+                    canvas.drawCircle(cx, cy, r * 0.92f, iconPaint)
                     val needle = Path().apply {
                         moveTo(cx + r * 0.42f, cy - r * 0.42f)
                         lineTo(cx + r * 0.12f, cy + r * 0.14f)
@@ -454,29 +463,25 @@ class FrostBottomDockView(
                     iconFillPaint.color = color
                     canvas.drawPath(needle, iconFillPaint)
                 }
-                FrostTab.SPACE -> {
-                    // Four-grid / toolbox rounded squares
-                    val gap = dp(2.2f)
-                    val box = (r * 2f - gap) / 2f
-                    val positions = arrayOf(
-                        cx - r to cy - r,
-                        cx + gap / 2f to cy - r,
-                        cx - r to cy + gap / 2f,
-                        cx + gap / 2f to cy + gap / 2f
-                    )
-                    for ((bx, by) in positions) {
-                        val rect = RectF(bx, by, bx + box, by + box)
-                        if (filled) canvas.drawRoundRect(rect, dp(2.5f), dp(2.5f), iconFillPaint)
-                        canvas.drawRoundRect(rect, dp(2.5f), dp(2.5f), iconPaint)
+                FrostTab.SETTINGS -> {
+                    // Crisp minimal settings gear icon
+                    val outerR = r * 0.66f
+                    val innerR = r * 0.28f
+                    if (filled) canvas.drawCircle(cx, cy, outerR, iconFillPaint)
+                    canvas.drawCircle(cx, cy, outerR, iconPaint)
+                    canvas.drawCircle(cx, cy, innerR, iconPaint)
+                    for (step in 0 until 6) {
+                        val angle = Math.toRadians(step * 60.0)
+                        val cosA = kotlin.math.cos(angle).toFloat()
+                        val sinA = kotlin.math.sin(angle).toFloat()
+                        canvas.drawLine(
+                            cx + cosA * outerR,
+                            cy + sinA * outerR,
+                            cx + cosA * (r * 0.96f),
+                            cy + sinA * (r * 0.96f),
+                            iconPaint
+                        )
                     }
-                }
-                FrostTab.ME -> {
-                    // Person silhouette
-                    val headR = r * 0.40f
-                    if (filled) canvas.drawCircle(cx, cy - r * 0.36f, headR, iconFillPaint)
-                    canvas.drawCircle(cx, cy - r * 0.36f, headR, iconPaint)
-                    val shoulder = RectF(cx - r * 0.84f, cy + r * 0.22f, cx + r * 0.84f, cy + r * 1.35f)
-                    canvas.drawArc(shoulder, 185f, 170f, false, iconPaint)
                 }
             }
         }

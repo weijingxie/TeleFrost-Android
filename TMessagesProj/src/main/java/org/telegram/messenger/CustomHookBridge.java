@@ -117,6 +117,15 @@ public final class CustomHookBridge {
 
         default void openModeAndThemeStudio(@NonNull Activity activity) {
         }
+
+        default void openAccountSwitcher(@NonNull View anchor) {
+        }
+
+        default void openAppearanceStudio(@NonNull Activity activity) {
+        }
+
+        default void openHardcoreMods(@NonNull Activity activity) {
+        }
     }
 
     public interface DialogsFilterDelegate {
@@ -136,6 +145,35 @@ public final class CustomHookBridge {
                 @NonNull ArrayList<T> dialogs
         ) {
             return dialogs;
+        }
+
+        default void attachTab1CategoryBar(
+                @NonNull Activity activity,
+                @NonNull Object dialogsActivity,
+                @NonNull ViewGroup contentView,
+                @Nullable View searchField,
+                int currentAccount
+        ) {
+        }
+
+        default int getTab1CategoryBarHeightPx(@NonNull Object dialogsActivity, int currentAccount) {
+            return 0;
+        }
+
+        default void onDialogsTopOffsetChanged(
+                @NonNull Object dialogsActivity,
+                @Nullable View searchField,
+                @Nullable View actionBar
+        ) {
+        }
+
+        default void onDialogsSearchProgress(@NonNull Object dialogsActivity, float progress) {
+        }
+
+        default void onDialogsThemeUpdated(@NonNull Object dialogsActivity) {
+        }
+
+        default void onDialogsDestroyed(@NonNull Object dialogsActivity) {
         }
     }
 

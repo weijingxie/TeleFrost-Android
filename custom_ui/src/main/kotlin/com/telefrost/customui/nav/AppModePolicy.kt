@@ -3,17 +3,21 @@ package com.telefrost.customui.nav
 import com.telefrost.customui.config.AppMode
 
 /**
- * Fixed 4-Tab slot definition for TeleFrost's WeChat/QQ-inspired navigation shell.
+ * Fixed 4-Tab physical-isolation slot definition for TeleFrost v2:
+ * - Tab 1: 消息 (Native DialogsActivity + 6 sub-category pills & cloud folders)
+ * - Tab 2: 情报流 (Channel intel feed + Personal Cloud & Toolbox drawer)
+ * - Tab 3: 发现 (Native search-bot engine + categorized Contacts/Groups/Channels directory)
+ * - Tab 4: 设置 (100% official SettingsActivity + 2 native-styled secondary entries)
  */
 enum class FrostTab(
     val index: Int,
     val labelZh: String,
     val subtitleZh: String
 ) {
-    CHATS(0, "消息", "私聊与核心群组"),
-    DISCOVER(1, "发现", "订阅频道精选"),
-    SPACE(2, "空间", "云盘收藏与百宝箱"),
-    ME(3, "我", "账号、形态与装扮中心");
+    CHATS(0, "消息", "全部、私信、群组、频道、机器人与收藏"),
+    INTEL(1, "情报流", "订阅频道资讯流与个人云盘工具箱"),
+    DISCOVER(2, "发现", "原生搜群引擎与联系人/群组/频道目录"),
+    SETTINGS(3, "设置", "官方设置与清霜扩展入口");
 
     companion object {
         const val COUNT: Int = 4
@@ -23,7 +27,8 @@ enum class FrostTab(
 }
 
 /**
- * Pure-Kotlin navigation & filtering behavior resolved from [AppMode].
+ * Unified 4-Tab shell behavior. Legacy [AppMode] enum values are preserved in DataStore
+ * for zero-migration upgrade safety and map cleanly into the unified 4-Tab architecture.
  */
 data class AppModeBehavior(
     val mode: AppMode,
@@ -39,41 +44,15 @@ data class AppModeBehavior(
 
 object AppModePolicy {
 
-    fun resolve(mode: AppMode): AppModeBehavior = when (mode) {
-        AppMode.ALL_IN_ONE -> AppModeBehavior(
-            mode = AppMode.ALL_IN_ONE,
-            showBottomDock = true,
-            allowMinimalistDrawer = false,
-            allowTabSwipe = true,
-            initialTabIndex = FrostTab.CHATS.index,
-            filterTab1ChannelsAndBots = true,
-            reduceExtraTransitions = false,
-            displayNameZh = "全能 4-Tab 模式",
-            descriptionZh = "完整展示消息 / 发现 / 空间 / 我四标签，自动剥离主列表频道与机器人"
-        )
-
-        AppMode.MINIMALIST -> AppModeBehavior(
-            mode = AppMode.MINIMALIST,
-            showBottomDock = false,
-            allowMinimalistDrawer = true,
-            allowTabSwipe = false,
-            initialTabIndex = FrostTab.CHATS.index,
-            filterTab1ChannelsAndBots = false,
-            reduceExtraTransitions = true,
-            displayNameZh = "极简克制模式",
-            descriptionZh = "收起底部栏并恢复左侧毛玻璃抽屉，自动放开频道与机器人显示，回归纯净聊天"
-        )
-
-        AppMode.READER -> AppModeBehavior(
-            mode = AppMode.READER,
-            showBottomDock = true,
-            allowMinimalistDrawer = false,
-            allowTabSwipe = true,
-            initialTabIndex = FrostTab.DISCOVER.index,
-            filterTab1ChannelsAndBots = true,
-            reduceExtraTransitions = false,
-            displayNameZh = "沉浸阅读模式",
-            descriptionZh = "启动直达「发现 / 频道」阅读流，同时保留完整 4-Tab 悬浮毛玻璃导航"
-        )
-    }
+    fun resolve(mode: AppMode): AppModeBehavior = AppModeBehavior(
+        mode = mode,
+        showBottomDock = true,
+        allowMinimalistDrawer = false,
+        allowTabSwipe = true,
+        initialTabIndex = FrostTab.CHATS.index,
+        filterTab1ChannelsAndBots = false,
+        reduceExtraTransitions = false,
+        displayNameZh = "清霜 4-Tab 隔离架构",
+        descriptionZh = "底部固定 消息 / 情报流 / 发现 / 设置 四标签，Tab 1 由顶部 6 分类胶囊精准筛选"
+    )
 }

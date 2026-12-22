@@ -1081,6 +1081,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             updateContextViewPosition();
+            // [CUSTOM-HOOK-START: sync Tab 1 category bar vertical position]
+            org.telegram.messenger.CustomHookBridge.getDialogsFilter().onDialogsTopOffsetChanged(DialogsActivity.this, fragmentSearchField, actionBar);
+            // [CUSTOM-HOOK-END]
             updateStoriesViewAlpha(storiesAlpha);
             super.dispatchDraw(canvas);
             drawHeaderShadow(canvas, top + actionBarHeight);
@@ -2065,6 +2068,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsHeight = dp(36 + 14) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
             t += (int) (filterTabsHeight * filterTabsVisibility);
             additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
+            // [CUSTOM-HOOK-START: Tab 1 category bar top padding]
+            int frostCategoryBarH = org.telegram.messenger.CustomHookBridge.getDialogsFilter().getTab1CategoryBarHeightPx(DialogsActivity.this, currentAccount);
+            if (frostCategoryBarH > 0 && !actionModeFullyShowed) { t += frostCategoryBarH; additionalPadding += frostCategoryBarH; }
+            // [CUSTOM-HOOK-END]
 
             if (topPanelLayout != null) {
                 final int h = (int) topPanelLayout.getAnimatedHeightWithPadding(lerp((float) dp(14), dp(7), filterTabsVisibility));
@@ -2980,6 +2987,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        // [CUSTOM-HOOK-START: detach Tab 1 category bar refs]
+        org.telegram.messenger.CustomHookBridge.getDialogsFilter().onDialogsDestroyed(this);
+        // [CUSTOM-HOOK-END]
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
         endListViews();
         super.onFragmentDestroy();
@@ -3787,7 +3797,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         }
 
-        if (allowSwitchAccount && UserConfig.getActivatedAccountsCount() > 1) {
+        // [CUSTOM-HOOK-START: Tab 1 top bar multi-account quick switcher]
+        if ((allowSwitchAccount && UserConfig.getActivatedAccountsCount() > 1) || (hasMainTabs && !onlySelect && folderId == 0 && communityId == 0)) {
+        // [CUSTOM-HOOK-END]
             switchItem = menu.addItemWithWidth(11, 0, dp(56));
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             avatarDrawable.setTextSize(dp(12));
@@ -3795,8 +3807,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             BackupImageView imageView = new BackupImageView(context);
             imageView.setRoundRadius(dp(18));
             switchItem.addView(imageView, LayoutHelper.createFrame(36, 36, Gravity.CENTER));
-            switchItem.setOnClickListener(this::openAccountSelector);
-            switchItem.setOnLongClickListener(this::openAccountSelector);
+            // [CUSTOM-HOOK-START: route Tab 1 account switcher to MainTabs 20-account selector]
+            switchItem.setOnClickListener(v -> { if (hasMainTabs) org.telegram.messenger.CustomHookBridge.getNavigationShell().openAccountSwitcher(v); else openAccountSelector(v); });
+            switchItem.setOnLongClickListener(v -> { if (hasMainTabs) { org.telegram.messenger.CustomHookBridge.getNavigationShell().openAccountSwitcher(v); return true; } return openAccountSelector(v); });
+            // [CUSTOM-HOOK-END]
 
             TLRPC.User user = getUserConfig().getCurrentUser();
             avatarDrawable.setInfo(currentAccount, user);
@@ -5282,6 +5296,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (fragmentSearchField != null) {
             contentView.addView(fragmentSearchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 7, -2, 7, 0));
         }
+        // [CUSTOM-HOOK-START: mount Tab 1 6-category + cloud folders capsule bar]
+        if (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && communityId == 0 && folderId == 0 && getParentActivity() != null) {
+            org.telegram.messenger.CustomHookBridge.getDialogsFilter().attachTab1CategoryBar(getParentActivity(), this, contentView, fragmentSearchField, currentAccount);
+        }
+        // [CUSTOM-HOOK-END]
 
 
         undoViewIndex = contentView.getChildCount();
@@ -7739,7 +7758,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (searchIsShowed) {
             return;
         }
-        animatorFilterTabsVisible.setValue(canShowFilterTabsView, animated);
+        // [CUSTOM-HOOK-START: avoid duplicate native filterTabsView when unified Tab 1 bar is active]
+        boolean frostShowNativeTabs = canShowFilterTabsView && org.telegram.messenger.CustomHookBridge.getDialogsFilter().getTab1CategoryBarHeightPx(this, currentAccount) <= 0;
+        animatorFilterTabsVisible.setValue(frostShowNativeTabs, animated);
+        // [CUSTOM-HOOK-END]
     }
 
     private void updateSearchActionBarItemsColors() {
@@ -7756,6 +7778,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void setSearchAnimationProgress(float progress, boolean full) {
         searchAnimationProgress = progress;
+        // [CUSTOM-HOOK-START: fade Tab 1 category bar during search]
+        org.telegram.messenger.CustomHookBridge.getDialogsFilter().onDialogsSearchProgress(this, progress);
+        // [CUSTOM-HOOK-END]
         updateSearchActionBarItemsColors();
         if (fragmentView != null) {
             fragmentView.invalidate();
