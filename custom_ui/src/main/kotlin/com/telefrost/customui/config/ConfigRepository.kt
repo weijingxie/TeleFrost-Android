@@ -1,0 +1,90 @@
+package com.telefrost.customui.config
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+/**
+ * Local DataStore repository for TeleFrost SkinConfig and TranslationConfig.
+ * Corrupted payloads or I/O read failures gracefully fall back to defaults.
+ */
+class ConfigRepository(
+    private val dataStore: DataStore<Preferences>
+) {
+
+    private val safePreferences: Flow<Preferences> = dataStore.data.catch { exception ->
+        if (exception is IOException) {
+            emit(emptyPreferences())
+        } else {
+            throw exception
+        }
+    }
+
+    val skinConfigFlow: Flow<SkinConfig> = safePreferences.map { prefs ->
+        ConfigJson.decodeSkinConfigOrDefault(prefs[KEY_SKIN_CONFIG_JSON])
+    }
+
+    val translationConfigFlow: Flow<TranslationConfig> = safePreferences.map { prefs ->
+        ConfigJson.decodeTranslationConfigOrDefault(prefs[KEY_TRANSLATION_CONFIG_JSON])
+    }
+
+    suspend fun saveSkinConfig(config: SkinConfig) {
+        val sanitized = config.sanitized()
+        dataStore.edit { prefs ->
+            prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(sanitized)
+        }
+    }
+
+    suspend fun updateSkinConfig(transform: (SkinConfig) -> SkinConfig) {
+        dataStore.edit { prefs ->
+            val current = ConfigJson.decodeSkinConfigOrDefault(prefs[KEY_SKIN_CONFIG_JSON])
+            val updated = transform(current).sanitized()
+            prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(updated)
+        }
+    }
+
+    suspend fun saveTranslationConfig(config: TranslationConfig) {
+        val sanitized = config.sanitized()
+        dataStore.edit { prefs ->
+            prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(sanitized)
+        }
+    }
+
+    suspend fun updateTranslationConfig(transform: (TranslationConfig) -> TranslationConfig) {
+        dataStore.edit { prefs ->
+            val current = ConfigJson.decodeTranslationConfigOrDefault(prefs[KEY_TRANSLATION_CONFIG_JSON])
+            val updated = transform(current).sanitized()
+            prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(updated)
+        }
+    }
+
+    suspend fun resetToDefaults() {
+        dataStore.edit { prefs ->
+            prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(SkinConfig())
+            prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(TranslationConfig())
+        }
+    }
+
+    companion object {
+        private const val DATASTORE_NAME = "telefrost_config"
+        internal val KEY_SKIN_CONFIG_JSON = stringPreferencesKey("skin_config_json")
+        internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
+
+        fun create(context: Context): ConfigRepository {
+            val appContext = context.applicationContext
+            val store = PreferenceDataStoreFactory.create(
+                produceFile = { appContext.preferencesDataStoreFile(DATASTORE_NAME) }
+            )
+            return ConfigRepository(store)
+        }
+    }
+}

@@ -1,0 +1,191 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.telegram.build-app-plugin'
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+configurations {
+    compile.exclude module: 'support-v4'
+}
+
+configurations.all {
+    exclude group: 'com.google.firebase', module: 'firebase-core'
+    exclude group: 'androidx.recyclerview', module: 'recyclerview'
+}
+
+def resolveFrostProp(String key, String fallback) {
+    def gradleProp = project.findProperty(key)
+    if (gradleProp != null && !gradleProp.toString().trim().isEmpty()) {
+        return gradleProp.toString().trim()
+    }
+    def envVal = System.getenv(key)
+    if (envVal != null && !envVal.trim().isEmpty()) {
+        return envVal.trim()
+    }
+    def localFile = rootProject.file('local.properties')
+    if (localFile.exists()) {
+        def props = new Properties()
+        localFile.withInputStream { props.load(it) }
+        def localVal = props.getProperty(key)
+        if (localVal != null && !localVal.trim().isEmpty()) {
+            return localVal.trim()
+        }
+    }
+    return fallback
+}
+
+def resolveSigningProp(String key, String fallback) {
+    // Environment variables (GitHub Secrets) take precedence over gradle.properties defaults.
+    def envVal = System.getenv(key)
+    if (envVal != null && !envVal.trim().isEmpty()) {
+        return envVal.trim()
+    }
+    def localFile = rootProject.file('local.properties')
+    if (localFile.exists()) {
+        def props = new Properties()
+        localFile.withInputStream { props.load(it) }
+        def localVal = props.getProperty(key)
+        if (localVal != null && !localVal.trim().isEmpty()) {
+            return localVal.trim()
+        }
+    }
+    return fallback
+}
+
+def frostAbiList = resolveFrostProp("FROST_ABI_FILTERS", "arm64-v8a")
+        .split(",")
+        .collect { it.trim() }
+        .findAll { !it.isEmpty() }
+
+dependencies {
+    implementation project(':TMessagesProj')
+    implementation project(':custom_ui')
+    implementation 'androidx.core:core:1.16.0'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+    implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
+}
+
+android {
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    namespace 'com.telefrost.messenger'
+
+    defaultConfig {
+        applicationId "com.telefrost.messenger"
+        minSdk 23
+        targetSdk 36
+        versionCode Integer.parseInt(APP_VERSION_CODE)
+        versionName APP_VERSION_NAME
+        ndkVersion "27.2.12479018"
+        multiDexEnabled true
+
+        vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
+
+        externalNativeBuild {
+            cmake {
+                version '3.22.1'
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23'
+                targets 'tmessages.49', 'twidget'
+            }
+        }
+    }
+
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
+        checkReleaseBuilds = false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
+
+    androidResources {
+        noCompress += "pack"
+        localeFilters += ["zz"]
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file(resolveSigningProp("RELEASE_STORE_FILE", "../TMessagesProj/config/release.keystore"))
+            storePassword resolveSigningProp("RELEASE_STORE_PASSWORD", RELEASE_STORE_PASSWORD)
+            keyAlias resolveSigningProp("RELEASE_KEY_ALIAS", RELEASE_KEY_ALIAS)
+            keyPassword resolveSigningProp("RELEASE_KEY_PASSWORD", RELEASE_KEY_PASSWORD)
+        }
+
+        release {
+            storeFile file(resolveSigningProp("RELEASE_STORE_FILE", "../TMessagesProj/config/release.keystore"))
+            storePassword resolveSigningProp("RELEASE_STORE_PASSWORD", RELEASE_STORE_PASSWORD)
+            keyAlias resolveSigningProp("RELEASE_KEY_ALIAS", RELEASE_KEY_ALIAS)
+            keyPassword resolveSigningProp("RELEASE_KEY_PASSWORD", RELEASE_KEY_PASSWORD)
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+            signingConfig signingConfigs.debug
+            applicationIdSuffix ".debug"
+            minifyEnabled false
+            shrinkResources false
+            multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            ndk.debugSymbolLevel = 'FULL'
+        }
+
+        standalone {
+            matchingFallbacks = ['release']
+            debuggable false
+            jniDebuggable false
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            ndk.debugSymbolLevel = 'FULL'
+        }
+
+        release {
+            debuggable false
+            jniDebuggable false
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            ndk.debugSymbolLevel = 'FULL'
+        }
+    }
+
+    flavorDimensions = ["minApi"]
+
+    productFlavors {
+        // Flavor name MUST stay "afat" for compatibility with upstream TelegramBuildAppPlugin.
+        // Actual compiled ABIs are controlled via -PFROST_ABI_FILTERS (default: arm64-v8a).
+        afat {
+            ndk {
+                abiFilters.addAll(frostAbiList)
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+}
+
+telegramApp {
+    apkName = "TeleFrost.apk"
+}
+
+apply plugin: 'com.google.gms.google-services'

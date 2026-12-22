@@ -1,0 +1,201 @@
+name: Build TeleFrost APK
+
+on:
+  push:
+    branches:
+      - frost-main
+      - main
+  pull_request:
+    branches:
+      - frost-main
+      - main
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build variant (debug for daily testing, standalone for release APK)"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - standalone
+      abi_filters:
+        description: "Target ABI list (arm64-v8a is fastest for modern phones)"
+        required: true
+        default: "arm64-v8a"
+        type: choice
+        options:
+          - arm64-v8a
+          - arm64-v8a,armeabi-v7a
+          - arm64-v8a,armeabi-v7a,x86,x86_64
+      skip_apk_build:
+        description: "Only run :custom_ui unit tests without compiling full APK"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: telefrost-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test & Build TeleFrost (${{ inputs.build_type || 'debug' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    env:
+      ANDROID_API_LEVEL: "36"
+      ANDROID_BUILD_TOOLS: "36.0.0"
+      ANDROID_NDK_VERSION: "27.2.12479018"
+      ANDROID_CMAKE_VERSION: "3.22.1"
+      BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+      ABI_FILTERS: ${{ inputs.abi_filters || 'arm64-v8a' }}
+
+    steps:
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/system-images /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK, NDK 27.2, and CMake 3.22.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            SDK_ROOT="$HOME/android-sdk"
+          fi
+          mkdir -p "$SDK_ROOT"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            curl -fL "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-extract
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${ANDROID_API_LEVEL}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;${ANDROID_CMAKE_VERSION}"
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache native CMake build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            app_frost/.cxx
+          key: ${{ runner.os }}-cxx-${{ env.ANDROID_NDK_VERSION }}-${{ env.ABI_FILTERS }}-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-cxx-${{ env.ANDROID_NDK_VERSION }}-${{ env.ABI_FILTERS }}-
+
+      - name: Prepare signing keystore (if provided)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/config/frost-release.keystore
+            echo "RELEASE_STORE_FILE=../TMessagesProj/config/frost-release.keystore" >> "$GITHUB_ENV"
+            echo "Loaded custom keystore from KEYSTORE_BASE64 secret."
+          else
+            echo "::warning::KEYSTORE_BASE64 secret is not set; falling back to repository placeholder keystore."
+          fi
+
+      - name: Run :custom_ui JVM unit tests (fast fail)
+        env:
+          TG_APP_ID: ${{ secrets.TG_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :custom_ui:testDebugUnitTest \
+            --no-daemon \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Upload :custom_ui unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-ui-unit-tests
+          path: custom_ui/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build TeleFrost APK
+        if: ${{ !inputs.skip_apk_build }}
+        env:
+          TG_APP_ID: ${{ secrets.TG_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ "$BUILD_TYPE" = "standalone" ]; then
+            GRADLE_TASK=":app_frost:assembleAfatStandalone"
+          else
+            GRADLE_TASK=":app_frost:assembleAfatDebug"
+          fi
+
+          echo "Running $GRADLE_TASK for ABIs: $ABI_FILTERS"
+          ./gradlew "$GRADLE_TASK" \
+            -PFROST_ABI_FILTERS="$ABI_FILTERS" \
+            --no-daemon \
+            --max-workers=2 \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Package output APK artifact
+        if: ${{ !inputs.skip_apk_build }}
+        run: |
+          mkdir -p dist-apk
+          ABI_TAG=$(echo "$ABI_FILTERS" | tr ',' '-')
+          APK_FILE=$(find app_frost/build/outputs/apk -type f -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::No APK generated under app_frost/build/outputs/apk"
+            exit 1
+          fi
+          cp "$APK_FILE" "dist-apk/TeleFrost-${BUILD_TYPE}-${ABI_TAG}.apk"
+          ls -lh dist-apk/
+
+      - name: Upload TeleFrost APK Artifact
+        if: ${{ !inputs.skip_apk_build }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TeleFrost-${{ env.BUILD_TYPE }}-${{ github.run_number }}
+          path: dist-apk/*.apk
+          retention-days: 30

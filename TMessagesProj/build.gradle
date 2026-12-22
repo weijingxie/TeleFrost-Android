@@ -158,6 +158,11 @@ android {
     defaultConfig {
         minSdk 23
 
+        // [CUSTOM-HOOK-START: app credentials BuildConfig]
+        buildConfigField "int", "CUSTOM_APP_ID", "${resolveCustomAppId()}"
+        buildConfigField "String", "CUSTOM_APP_HASH", "\"${resolveCustomAppHash()}\""
+        // [CUSTOM-HOOK-END]
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true
@@ -288,3 +293,55 @@ task checkVisibility {
 }
 
 preBuild.dependsOn checkVisibility
+
+// [CUSTOM-HOOK-START: app credentials resolution and guard]
+def resolveCustomSecret(String propName, String fallback) {
+    def gradleProp = project.findProperty(propName)
+    if (gradleProp != null && !gradleProp.toString().trim().isEmpty()) {
+        return gradleProp.toString().trim()
+    }
+    def envVal = System.getenv(propName)
+    if (envVal != null && !envVal.trim().isEmpty()) {
+        return envVal.trim()
+    }
+    def localVal = getProps(propName)
+    if (localVal != null && !localVal.toString().trim().isEmpty()) {
+        return localVal.toString().trim()
+    }
+    return fallback
+}
+
+def resolveCustomAppId() {
+    def raw = resolveCustomSecret("TG_APP_ID", "0")
+    try {
+        return Integer.parseInt(raw)
+    } catch (NumberFormatException ignored) {
+        return 0
+    }
+}
+
+def resolveCustomAppHash() {
+    return resolveCustomSecret("TG_APP_HASH", "")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+}
+
+task checkCustomCredentials {
+    doFirst {
+        def appId = resolveCustomAppId()
+        def appHash = resolveCustomSecret("TG_APP_HASH", "")
+        def isReleaseLikeFrost = project.gradle.startParameter.taskNames.any {
+            it.contains("app_frost") && (it.contains("Standalone") || it.contains("Release"))
+        }
+        if (appId <= 0 || appHash.isEmpty()) {
+            if (isReleaseLikeFrost) {
+                throw new GradleException("Missing TG_APP_ID / TG_APP_HASH for release/standalone build. Provide via GitHub Secrets, -PTG_APP_ID/-PTG_APP_HASH, or local.properties.")
+            } else {
+                logger.warn("[TeleFrost] TG_APP_ID / TG_APP_HASH not set; using compile-only placeholder (0 / empty). Set real credentials before installing to device.")
+            }
+        }
+    }
+}
+
+preBuild.dependsOn checkCustomCredentials
+// [CUSTOM-HOOK-END]

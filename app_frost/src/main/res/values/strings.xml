@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kept out of TelegramStringsTask resource-shrinker discard list by exact official keys. -->
+    <string name="AppName">清霜电报</string>
+    <string name="AppNameBeta">清霜电报 Beta</string>
+</resources>

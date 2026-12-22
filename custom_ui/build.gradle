@@ -1,0 +1,92 @@
+plugins {
+    id 'com.android.library'
+    // AGP 9.5+ compiles Kotlin natively; do NOT apply org.jetbrains.kotlin.android.
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+android {
+    namespace 'com.telefrost.customui'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        minSdk 23
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        standalone {
+            matchingFallbacks = ['release']
+            minifyEnabled false
+            consumerProguardFiles 'consumer-rules.pro'
+        }
+        release {
+            minifyEnabled false
+            consumerProguardFiles 'consumer-rules.pro'
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    lint {
+        abortOnError false
+        disable += ['MissingTranslation', 'ExtraTranslation']
+    }
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    // Unidirectional dependency: :custom_ui reads official Telegram APIs; :TMessagesProj never depends on :custom_ui.
+    implementation project(':TMessagesProj')
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+
+    implementation 'androidx.core:core-ktx:1.16.0'
+
+    // Pinned to 2026.02.01 to preserve minSdk 23 compatibility with upstream Telegram.
+    def composeBom = platform('androidx.compose:compose-bom:2026.02.01')
+    implementation composeBom
+    implementation 'androidx.compose.runtime:runtime'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+
+    // Explicit compile classpath declarations for BaseFragment <-> Compose ViewTree bridge (AGP 9).
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
+    implementation 'androidx.savedstate:savedstate:1.2.1'
+
+    // Persistent config storage (minSdk 21+, compatible with Kotlin 2.2.10).
+    implementation 'androidx.datastore:datastore-preferences:1.1.7'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
+}

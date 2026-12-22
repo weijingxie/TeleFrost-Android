@@ -1,0 +1,18 @@
+# TeleFrost (清霜电报) 本地开发与构建配置模板
+# 复制本文件为 local.properties（已被 .gitignore 忽略，严禁提交真实密钥到仓库）
+
+# Android SDK 路径（仅本地编译时需要；GitHub Actions 会自动读取 ANDROID_HOME）
+# sdk.dir=C\:\\Users\\<YourUser>\\AppData\\Local\\Android\\Sdk
+
+# 从 https://my.telegram.org 申请的官方 API 凭据（严禁硬编码到源码）
+TG_APP_ID=0
+TG_APP_HASH=
+
+# 可选：自定义 ABI 过滤，日常开发推荐仅编 arm64-v8a，发版可设为 arm64-v8a,armeabi-v7a,x86,x86_64
+FROST_ABI_FILTERS=arm64-v8a
+
+# 可选：正式签名配置（不填写时将回退到仓库占位测试 keystore）
+# RELEASE_STORE_FILE=../TMessagesProj/config/release.keystore
+# RELEASE_STORE_PASSWORD=android
+# RELEASE_KEY_ALIAS=androidkey
+# RELEASE_KEY_PASSWORD=android

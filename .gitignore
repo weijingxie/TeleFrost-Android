@@ -14,3 +14,11 @@ TMessagesProj_AppHockeyApp/afat/
 TMessagesProj_AppStandalone/afat/
 TMessagesProj_AppHuawei/afat/
 TMessagesProj/jni/ffmpeg/build_android
+# [CUSTOM-HOOK-START: custom build outputs and local secrets]
+app_frost/.cxx/
+app_frost/afat/
+app_frost/build/
+custom_ui/build/
+dist-apk/
+TMessagesProj/config/frost-release.keystore
+# [CUSTOM-HOOK-END]

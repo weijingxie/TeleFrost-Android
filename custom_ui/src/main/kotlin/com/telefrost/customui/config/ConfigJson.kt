@@ -1,0 +1,47 @@
+package com.telefrost.customui.config
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+@OptIn(ExperimentalSerializationApi::class)
+object ConfigJson {
+
+    val instance: Json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        encodeDefaults = true
+        explicitNulls = true
+        isLenient = true
+    }
+
+    fun encodeSkinConfig(config: SkinConfig): String {
+        return instance.encodeToString(SkinConfig.serializer(), config.sanitized())
+    }
+
+    fun decodeSkinConfigOrDefault(raw: String?): SkinConfig {
+        if (raw.isNullOrBlank()) return SkinConfig()
+        return try {
+            instance.decodeFromString(SkinConfig.serializer(), raw).sanitized()
+        } catch (_: SerializationException) {
+            SkinConfig()
+        } catch (_: IllegalArgumentException) {
+            SkinConfig()
+        }
+    }
+
+    fun encodeTranslationConfig(config: TranslationConfig): String {
+        return instance.encodeToString(TranslationConfig.serializer(), config.sanitized())
+    }
+
+    fun decodeTranslationConfigOrDefault(raw: String?): TranslationConfig {
+        if (raw.isNullOrBlank()) return TranslationConfig()
+        return try {
+            instance.decodeFromString(TranslationConfig.serializer(), raw).sanitized()
+        } catch (_: SerializationException) {
+            TranslationConfig()
+        } catch (_: IllegalArgumentException) {
+            TranslationConfig()
+        }
+    }
+}

@@ -13,6 +13,10 @@ include ':TMessagesProj_AppHuawei'
 include ':TMessagesProj_AppHockeyApp'
 include ':TMessagesProj_AppStandalone'
 include ':TMessagesProj_AppTests'
+// [CUSTOM-HOOK-START: custom modules]
+include ':custom_ui'
+include ':app_frost'
+// [CUSTOM-HOOK-END]
 // Third-party modules, kept in TMessagesProj_Modules (media3 is an included build there, below).
 include ':TMessagesProj_Modules:webrtc'
 include ':TMessagesProj_Modules:jlatexmath'
