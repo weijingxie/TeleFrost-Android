@@ -324,6 +324,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.adapter.setApplyBackground(false);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        // [CUSTOM_HOOK: personal_settings_wallpaper]
+        org.telegram.messenger.CustomHookBridge.getThemeHook().attachSettingsWallpaper(contentView);
+        // [/CUSTOM_HOOK]
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -544,6 +547,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private int lastNavigationBarColor;
 
     public void updateColors() {
+        // [CUSTOM_HOOK: personal_settings_wallpaper]
+        final boolean photoVisible = org.telegram.messenger.CustomHookBridge.getThemeHook().showSettingsWallpaper();
+        if (listView != null && photoVisible == listView.getSectionsDrawBackground()) {
+            listView.setSectionsDrawBackground(!photoVisible);
+            listView.setSectionsBackgroundDrawer(photoVisible ? (canvas, rect, topRadius, bottomRadius, alpha) ->
+                    listView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * 0.68f) : null);
+        }
+        // [/CUSTOM_HOOK]
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();

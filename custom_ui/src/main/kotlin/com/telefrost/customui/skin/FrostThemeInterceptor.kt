@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.telefrost.customui.config.AppearancePreset
@@ -204,6 +205,19 @@ class FrostThemeInterceptor(
 
     private var wallpaperViewRef: WeakReference<GlobalWallpaperView>? = null
     private var hostActivityRef: WeakReference<Activity>? = null
+    private val settingsWallpapers = ArrayList<WeakReference<GlobalWallpaperView>>()
+
+    override fun showSettingsWallpaper(): Boolean =
+        currentSkin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI && ensurePalette().active
+
+    override fun attachSettingsWallpaper(settingsContainer: ViewGroup) {
+        val backdrop = GlobalWallpaperView(settingsContainer.context)
+        settingsContainer.addView(
+            backdrop, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        settingsWallpapers.add(WeakReference(backdrop))
+        syncWallpaperView()
+    }
 
     private fun resolveKeys(): ThemeKeyIds {
         return cachedKeys ?: ThemeKeyIds.fromTelegramTheme().also { cachedKeys = it }
@@ -393,11 +407,20 @@ class FrostThemeInterceptor(
     }
 
     private fun syncWallpaperView() {
-        val view = wallpaperViewRef?.get() ?: return
-        view.applyState(
-            skin = currentSkin,
-            wallpaperState = wallpaperCache.currentState(),
-            profile = ensurePalette().profile
-        )
+        val current = wallpaperCache.currentState()
+        val profile = ensurePalette().profile
+        wallpaperViewRef?.get()?.applyState(currentSkin, current, profile)
+        val showSettings = showSettingsWallpaper()
+        val iterator = settingsWallpapers.iterator()
+        while (iterator.hasNext()) {
+            val backdrop = iterator.next().get()
+            if (backdrop == null) {
+                iterator.remove()
+            } else if (showSettings) {
+                backdrop.applyState(currentSkin, current, profile)
+            } else {
+                backdrop.visibility = View.GONE
+            }
+        }
     }
 }

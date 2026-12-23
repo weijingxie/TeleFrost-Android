@@ -38,6 +38,15 @@ public final class CustomHookBridge {
 
         void attachRootWallpaper(@NonNull Activity activity, @NonNull ViewGroup rootContainer);
 
+        // [CUSTOM_HOOK: personal_settings_wallpaper]
+        default void attachSettingsWallpaper(@NonNull ViewGroup settingsContainer) {
+        }
+
+        default boolean showSettingsWallpaper() {
+            return false;
+        }
+        // [/CUSTOM_HOOK]
+
         void onDayNightChanged(boolean isDark);
 
         default void onActivityDestroyed(@NonNull Activity activity) {
