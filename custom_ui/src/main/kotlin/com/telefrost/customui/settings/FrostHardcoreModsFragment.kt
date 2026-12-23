@@ -402,12 +402,44 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ModChip(
                                 modifier = Modifier.weight(1f),
-                                title = "Google 免密",
-                                subtitle = "默认推荐",
+                                title = "TG 原生",
+                                subtitle = "直连抗风控",
+                                selected = translationCfg.provider == TranslationProviderType.TELEGRAM_NATIVE,
+                                dark = dark,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            ) {
+                                uiScope.launch {
+                                    CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                        it.copy(provider = TranslationProviderType.TELEGRAM_NATIVE)
+                                    }
+                                }
+                            }
+                            ModChip(
+                                modifier = Modifier.weight(1f),
+                                title = "MyMemory",
+                                subtitle = "免密兜底",
+                                selected = translationCfg.provider == TranslationProviderType.MYMEMORY_FREE,
+                                dark = dark,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            ) {
+                                uiScope.launch {
+                                    CustomHookBootstrap.requireRepository().updateTranslationConfig {
+                                        it.copy(provider = TranslationProviderType.MYMEMORY_FREE)
+                                    }
+                                }
+                            }
+                            ModChip(
+                                modifier = Modifier.weight(1f),
+                                title = "Google",
+                                subtitle = "自动降级",
                                 selected = translationCfg.provider == TranslationProviderType.GOOGLE_FREE,
                                 dark = dark,
                                 accent = accent,
@@ -417,22 +449,6 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                                 uiScope.launch {
                                     CustomHookBootstrap.requireRepository().updateTranslationConfig {
                                         it.copy(provider = TranslationProviderType.GOOGLE_FREE)
-                                    }
-                                }
-                            }
-                            ModChip(
-                                modifier = Modifier.weight(1f),
-                                title = "微软 Bing 免密",
-                                subtitle = "自动兜底",
-                                selected = translationCfg.provider == TranslationProviderType.BING_FREE,
-                                dark = dark,
-                                accent = accent,
-                                primaryText = primaryText,
-                                secondaryText = secondaryText
-                            ) {
-                                uiScope.launch {
-                                    CustomHookBootstrap.requireRepository().updateTranslationConfig {
-                                        it.copy(provider = TranslationProviderType.BING_FREE)
                                     }
                                 }
                             }
@@ -498,7 +514,7 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 val extras = listOf(
-                                    Triple(TranslationProviderType.TELEGRAM_NATIVE, "TG 原生", "官方"),
+                                    Triple(TranslationProviderType.BING_FREE, "Bing", "免密"),
                                     Triple(TranslationProviderType.DEEPL, "DeepL", "API"),
                                     Triple(TranslationProviderType.OPENAI_COMPATIBLE, "OpenAI", "LLM"),
                                     Triple(TranslationProviderType.GEMINI, "Gemini", "LLM")

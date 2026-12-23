@@ -25,12 +25,17 @@ data class TranslationOutcome(
  */
 class TranslationManager(
     private val cache: TranslationCache,
-    private val providers: Map<TranslationProviderType, TranslationProvider> = defaultProviders()
+    private val providers: Map<TranslationProviderType, TranslationProvider> = defaultProviders(),
+    private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
 
     // Synchronous O(1) lookup table read from ChatMessageBotButtons.layoutButtons on UI thread
     private val botButtonBySlot = ConcurrentHashMap<String, String>()
     private val botButtonByText = ConcurrentHashMap<String, String>()
+
+    // Short cooldown for recently failed free endpoints (e.g., Google 302 / Bing 404) so subsequent
+    // translations hit healthy engines immediately without multi-second stalls.
+    private val failedCooldownUntilMs = ConcurrentHashMap<TranslationProviderType, Long>()
 
     suspend fun translate(
         sourceText: String,
@@ -90,23 +95,48 @@ class TranslationManager(
             )
         }
 
-        // 2) Build fallback chain: primary -> GOOGLE_FREE -> BING_FREE (deduplicated)
-        val attemptChain = LinkedHashSet<TranslationProviderType>().apply {
+        // 2) Build resilient fallback chain:
+        //    primary -> TELEGRAM_NATIVE (MTProto, immune to Google 302) -> MYMEMORY_FREE -> GOOGLE_FREE -> BING_FREE
+        val baseChain = LinkedHashSet<TranslationProviderType>().apply {
             add(config.provider)
+            add(TranslationProviderType.TELEGRAM_NATIVE)
+            add(TranslationProviderType.MYMEMORY_FREE)
             add(TranslationProviderType.GOOGLE_FREE)
             add(TranslationProviderType.BING_FREE)
         }
+        val now = nowMsProvider()
+        val healthyFirst = ArrayList<TranslationProviderType>(baseChain.size)
+        val cooledDownLater = ArrayList<TranslationProviderType>()
+        for (p in baseChain) {
+            val cooldownUntil = failedCooldownUntilMs[p] ?: 0L
+            // Always try explicit custom-API primary providers immediately; deprioritize recently failed free ones
+            val isFreeFallback = p == TranslationProviderType.GOOGLE_FREE ||
+                p == TranslationProviderType.BING_FREE ||
+                p == TranslationProviderType.MYMEMORY_FREE ||
+                p == TranslationProviderType.TELEGRAM_NATIVE
+            if (isFreeFallback && now < cooldownUntil) {
+                cooledDownLater.add(p)
+            } else {
+                healthyFirst.add(p)
+            }
+        }
+        val attemptChain = healthyFirst + cooledDownLater
 
         var lastError: Throwable? = null
         for (providerType in attemptChain) {
             val engine = providers[providerType] ?: continue
-            val result = engine.translate(
-                text = trimmed,
-                targetLang = effectiveTarget,
-                config = config,
-                account = account
-            )
+            val result = try {
+                engine.translate(
+                    text = trimmed,
+                    targetLang = effectiveTarget,
+                    config = config,
+                    account = account
+                )
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
             if (result.isSuccess) {
+                failedCooldownUntilMs.remove(providerType)
                 var translated = result.getOrThrow().trim()
                 if (config.enableOpenCC && isSimplifiedTarget) {
                     translated = OpenCcConverter.toSimplified(translated)
@@ -122,10 +152,11 @@ class TranslationManager(
                         translatedText = translated,
                         providerUsed = providerType,
                         fromCache = false,
-                        elapsedMs = System.currentTimeMillis() - startedAt
+                        elapsedMs = nowMsProvider() - startedAt
                     )
                 )
             } else {
+                failedCooldownUntilMs[providerType] = nowMsProvider() + FAILURE_COOLDOWN_MS
                 lastError = result.exceptionOrNull()
             }
         }
@@ -190,6 +221,7 @@ class TranslationManager(
         cache.clear()
         botButtonBySlot.clear()
         botButtonByText.clear()
+        failedCooldownUntilMs.clear()
     }
 
     private fun slotKey(dialogId: Long, messageId: Int, row: Int, col: Int): String {
@@ -197,10 +229,13 @@ class TranslationManager(
     }
 
     companion object {
+        private const val FAILURE_COOLDOWN_MS = 3 * 60 * 1000L
+
         fun defaultProviders(http: FrostHttpClient = TelegramProxyHttpClient): Map<TranslationProviderType, TranslationProvider> {
             return mapOf(
                 TranslationProviderType.GOOGLE_FREE to GoogleFreeProvider(http),
                 TranslationProviderType.BING_FREE to BingFreeProvider(http),
+                TranslationProviderType.MYMEMORY_FREE to MyMemoryFreeProvider(http),
                 TranslationProviderType.TELEGRAM_NATIVE to TelegramNativeProvider(),
                 TranslationProviderType.DEEPL to DeepLProvider(http),
                 TranslationProviderType.OPENAI_COMPATIBLE to OpenAiCompatibleProvider(http),

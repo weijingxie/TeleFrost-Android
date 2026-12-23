@@ -327,7 +327,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             if ("nb".equals(frostLang)) frostLang = "no";
             org.telegram.messenger.CustomHookBridge.getTranslationHook().translateTextAsync(currentAccount, reqText.toString(), normalizeLanguage(frostLang), false, new org.telegram.messenger.CustomHookBridge.TranslationResultCallback() {
                 @Override public void onSuccess(String translatedText) { firstTranslation = false; textView.setText(preprocessText(translatedText)); adapter.updateMainView(textViewContainer); }
-                @Override public void onError(String errorMessage) { if (firstTranslation) { dismiss(); NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2)); } else { BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.TranslationFailedAlert2)).show(); } }
+                @Override public void onError(String errorMessage) { String msg = (errorMessage != null && !errorMessage.isEmpty()) ? ("翻译失败：" + errorMessage) : LocaleController.getString(R.string.TranslationFailedAlert2); if (firstTranslation) { dismiss(); NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, msg); } else { BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createErrorBulletin(msg).show(); } }
             });
             return;
         }

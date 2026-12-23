@@ -5,13 +5,16 @@ import com.telefrost.customui.config.TranslationProviderType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,7 +39,11 @@ internal object TranslationJsonParser {
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun parseGoogleResponse(body: String): String {
-        val root = json.parseToJsonElement(body).jsonArray
+        val trimmed = body.trimStart()
+        if (trimmed.startsWith("<")) {
+            error("Google 翻译触发出口 IP 风控 (HTML/302)")
+        }
+        val root = json.parseToJsonElement(trimmed).jsonArray
         val segments = root.firstOrNull()?.jsonArray ?: error("Empty Google translation segments")
         val sb = StringBuilder()
         for (segment in segments) {
@@ -46,6 +53,29 @@ internal object TranslationJsonParser {
         val out = sb.toString().trim()
         require(out.isNotEmpty()) { "Blank Google translation result" }
         return out
+    }
+
+    fun parseMyMemoryResponse(body: String): String {
+        val root = json.parseToJsonElement(body).jsonObject
+        val status = root["responseStatus"]?.jsonPrimitive?.intOrNull
+            ?: root["responseStatus"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+            ?: 200
+        if (status !in 200..299) {
+            val details = root["responseDetails"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            error("MyMemory status $status: $details")
+        }
+        val quotaFinished = root["quotaFinished"]?.jsonPrimitive?.booleanOrNull == true
+        if (quotaFinished) {
+            error("MyMemory daily quota reached")
+        }
+        val translated = root["responseData"]?.jsonObject
+            ?.get("translatedText")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        require(
+            translated.isNotEmpty() &&
+                !translated.startsWith("INVALID LANGUAGE PAIR", ignoreCase = true) &&
+                !translated.startsWith("MYMEMORY WARNING", ignoreCase = true)
+        ) { "Invalid MyMemory translation output" }
+        return translated
     }
 
     fun parseBingResponse(body: String): String {
@@ -337,6 +367,100 @@ class GeminiProvider(
     }
 }
 
+class MyMemoryFreeProvider(
+    private val http: FrostHttpClient = TelegramProxyHttpClient
+) : TranslationProvider {
+
+    override val type: TranslationProviderType = TranslationProviderType.MYMEMORY_FREE
+
+    override suspend fun translate(
+        text: String,
+        targetLang: String,
+        config: TranslationConfig,
+        account: Int
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val target = mapMyMemoryTarget(targetLang)
+            val chunks = splitIntoChunks(text, MAX_CHUNK_CHARS)
+            val out = StringBuilder(text.length)
+            for ((idx, chunk) in chunks.withIndex()) {
+                val clean = chunk.trim()
+                if (clean.isEmpty()) {
+                    out.append(chunk)
+                    continue
+                }
+                val encodedQ = URLEncoder.encode(clean, StandardCharsets.UTF_8.name())
+                val encodedPair = URLEncoder.encode("Autodetect|$target", StandardCharsets.UTF_8.name())
+                val url = "https://api.mymemory.translated.net/get?q=$encodedQ&langpair=$encodedPair"
+                val resp = http.get(url)
+                if (resp.statusCode !in 200..299) {
+                    error("MyMemory HTTP ${resp.statusCode}")
+                }
+                if (idx > 0 && out.isNotEmpty()) out.append('\n')
+                out.append(TranslationJsonParser.parseMyMemoryResponse(resp.body))
+            }
+            val result = out.toString().trim()
+            require(result.isNotEmpty()) { "Blank MyMemory result" }
+            result
+        }
+    }
+
+    private fun mapMyMemoryTarget(lang: String): String {
+        val norm = LanguageHeuristics.normalizeTargetLanguage(lang)
+        return when (norm.lowercase()) {
+            "zh-cn", "zh" -> "zh-CN"
+            "zh-tw" -> "zh-TW"
+            else -> norm
+        }
+    }
+
+    companion object {
+        private const val MAX_CHUNK_CHARS = 420
+
+        internal fun splitIntoChunks(text: String, maxLen: Int = MAX_CHUNK_CHARS): List<String> {
+            val trimmed = text.trim()
+            if (trimmed.length <= maxLen) return listOf(trimmed)
+            val chunks = ArrayList<String>()
+            val paragraphs = trimmed.split('\n')
+            val current = StringBuilder()
+
+            fun flush() {
+                val s = current.toString().trim()
+                if (s.isNotEmpty()) chunks.add(s)
+                current.clear()
+            }
+
+            for (para in paragraphs) {
+                val p = para.trim()
+                if (p.isEmpty()) continue
+                if (p.length <= maxLen) {
+                    if (current.isNotEmpty() && current.length + 1 + p.length > maxLen) {
+                        flush()
+                    }
+                    if (current.isNotEmpty()) current.append('\n')
+                    current.append(p)
+                } else {
+                    flush()
+                    var pos = 0
+                    while (pos < p.length) {
+                        var end = (pos + maxLen).coerceAtMost(p.length)
+                        if (end < p.length) {
+                            val breakIdx = p.lastIndexOfAny(charArrayOf('。', '.', '!', '！', '?', '？', ';', '；', ' '), end)
+                            if (breakIdx > pos + maxLen / 2) {
+                                end = breakIdx + 1
+                            }
+                        }
+                        chunks.add(p.substring(pos, end).trim())
+                        pos = end
+                    }
+                }
+            }
+            flush()
+            return chunks.ifEmpty { listOf(trimmed.take(maxLen)) }
+        }
+    }
+}
+
 class TelegramNativeProvider : TranslationProvider {
 
     override val type: TranslationProviderType = TranslationProviderType.TELEGRAM_NATIVE
@@ -346,29 +470,40 @@ class TelegramNativeProvider : TranslationProvider {
         targetLang: String,
         config: TranslationConfig,
         account: Int
-    ): Result<String> = suspendCancellableCoroutine { cont ->
-        val req = TLRPC.TL_messages_translateText().apply {
-            flags = flags or 2
-            val entityText = TLRPC.TL_textWithEntities().apply { this.text = text }
-            this.text.add(entityText)
-            to_lang = mapTelegramLangCode(targetLang)
-        }
-        val reqId = ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
-            if (!cont.isActive) return@sendRequest
-            if (response is TLRPC.TL_messages_translateResult && response.result.isNotEmpty()) {
-                val out = response.result[0]?.text?.trim()
-                if (!out.isNullOrEmpty()) {
-                    cont.resume(Result.success(out))
-                } else {
-                    cont.resume(Result.failure(IllegalStateException("Empty Telegram translation result")))
+    ): Result<String> {
+        val outcome = withTimeoutOrNull(6_500L) {
+            suspendCancellableCoroutine<Result<String>> { cont ->
+                try {
+                    val req = TLRPC.TL_messages_translateText().apply {
+                        flags = flags or 2
+                        val entityText = TLRPC.TL_textWithEntities().apply { this.text = text }
+                        this.text.add(entityText)
+                        to_lang = mapTelegramLangCode(targetLang)
+                    }
+                    val reqId = ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
+                        if (!cont.isActive) return@sendRequest
+                        if (response is TLRPC.TL_messages_translateResult && response.result.isNotEmpty()) {
+                            val out = response.result[0]?.text?.trim()
+                            if (!out.isNullOrEmpty()) {
+                                cont.resume(Result.success(out))
+                            } else {
+                                cont.resume(Result.failure(IllegalStateException("Empty Telegram translation result")))
+                            }
+                        } else {
+                            cont.resume(Result.failure(IllegalStateException(error?.text ?: "Telegram native translate failed")))
+                        }
+                    }
+                    cont.invokeOnCancellation {
+                        runCatching { ConnectionsManager.getInstance(account).cancelRequest(reqId, true) }
+                    }
+                } catch (t: Throwable) {
+                    if (cont.isActive) {
+                        cont.resume(Result.failure(t))
+                    }
                 }
-            } else {
-                cont.resume(Result.failure(IllegalStateException(error?.text ?: "Telegram native translate failed")))
             }
         }
-        cont.invokeOnCancellation {
-            runCatching { ConnectionsManager.getInstance(account).cancelRequest(reqId, true) }
-        }
+        return outcome ?: Result.failure(IllegalStateException("Telegram 原生翻译超时"))
     }
 
     private fun mapTelegramLangCode(lang: String): String {

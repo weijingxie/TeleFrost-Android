@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class TranslationProviderType {
     GOOGLE_FREE,
     BING_FREE,
+    MYMEMORY_FREE,
     TELEGRAM_NATIVE,
     DEEPL,
     OPENAI_COMPATIBLE,

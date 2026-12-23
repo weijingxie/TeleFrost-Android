@@ -33690,6 +33690,12 @@ public class ChatActivity extends BaseFragment implements
                                 },
                                 (Exception e) -> {
                                     FileLog.e("mlkit: failed to detect language in message");
+                                    // [CUSTOM-HOOK-START: show Translate menu even when MLKit is unavailable on China ROMs]
+                                    if (translateEnabled && org.telegram.messenger.CustomHookBridge.getTranslationHook().shouldForceShowManualTranslate()) {
+                                        fromLang[0] = "und";
+                                        cell.setVisibility(View.VISIBLE);
+                                    }
+                                    // [CUSTOM-HOOK-END]
                                     waitForLangDetection.set(false);
                                     if (onLangDetectionDone.get() != null) {
                                         onLangDetectionDone.get().run();
