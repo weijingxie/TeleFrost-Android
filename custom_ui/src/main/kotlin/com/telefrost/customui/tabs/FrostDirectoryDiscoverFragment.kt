@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.skin.FrostGlassCard
+import com.telefrost.customui.skin.LayoutDensityPolicy
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.telegram.messenger.AccountInstance
@@ -130,7 +131,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                 .statusBarsPadding()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(LayoutDensityPolicy.listSpacingDp(skin.layout.listDensity).dp)
         ) {
             item(key = "discover_header") {
                 Text(
@@ -146,7 +147,6 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                 FrostGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    cornerRadius = 18.dp,
                     darkTheme = dark
                 ) {
                     Row(
@@ -220,7 +220,6 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                     FrostGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         hazeState = hazeState,
-                        cornerRadius = 18.dp,
                         darkTheme = dark
                     ) {
                         Text(
@@ -244,7 +243,6 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                 presentFragment(ChatActivity(args))
                             },
                         hazeState = hazeState,
-                        cornerRadius = 16.dp,
                         darkTheme = dark
                     ) {
                         Row(

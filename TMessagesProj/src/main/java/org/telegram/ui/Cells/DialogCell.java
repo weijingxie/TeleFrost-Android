@@ -1077,6 +1077,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         } else {
             height = getCollapsedHeight();
         }
+        // [CUSTOM-HOOK-START: apply layout density preset to DialogCell row height]
+        height = org.telegram.messenger.CustomHookBridge.getThemeHook().adjustDialogCellHeightPx(height, dp(1));
+        // [CUSTOM-HOOK-END]
         return height;
     }
 

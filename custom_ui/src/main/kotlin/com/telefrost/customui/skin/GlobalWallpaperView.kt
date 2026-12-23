@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.View
 import android.widget.FrameLayout
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import kotlin.math.max
@@ -57,7 +58,7 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
         currentWallpaperState = wallpaperState
         currentProfile = profile
 
-        if (profile.effectiveTier == PerformanceTier.TIER_SOLID) {
+        if (skin.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED || profile.effectiveTier == PerformanceTier.TIER_SOLID) {
             visibility = View.GONE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 wallpaperLayer.setRenderEffect(null)
@@ -79,9 +80,9 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useRealtime && skin.glass.cardBlurRadiusDp > 0) {
-                // Soft ambient backdrop blur on the wallpaper itself so native translucent lists feel deeply frosted.
-                val pxRadius = (skin.glass.cardBlurRadiusDp * resources.displayMetrics.density * 0.55f)
-                    .coerceIn(1f, 36f)
+                // Soft ambient backdrop blur scaled directly from the user's Blur Radius slider.
+                val pxRadius = (skin.glass.cardBlurRadiusDp * resources.displayMetrics.density * 0.65f)
+                    .coerceIn(1f, 48f)
                 wallpaperLayer.setRenderEffect(
                     RenderEffect.createBlurEffect(pxRadius, pxRadius, Shader.TileMode.CLAMP)
                 )

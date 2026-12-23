@@ -47,6 +47,10 @@ public final class CustomHookBridge {
         default Drawable resolveChatBackgroundDrawable(@NonNull Context context) {
             return null;
         }
+
+        default int adjustDialogCellHeightPx(int defaultHeightPx, int oneDpPx) {
+            return defaultHeightPx;
+        }
     }
 
     public interface NavigationShellDelegate {

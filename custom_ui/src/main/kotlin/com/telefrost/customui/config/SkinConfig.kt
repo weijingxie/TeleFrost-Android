@@ -10,6 +10,13 @@ enum class AppMode {
 }
 
 @Serializable
+enum class AppearancePreset {
+    DEEP_FROST,
+    PURE_BLACK_AMOLED,
+    LIGHT_FROST
+}
+
+@Serializable
 enum class PerformanceTier {
     TIER_SOLID,
     TIER_STATIC_BLUR,
@@ -62,7 +69,8 @@ data class GlassConfig(
     val navBlurRadiusDp: Int = 24,
     val cardBlurRadiusDp: Int = 12,
     val surfaceAlpha: Float = 0.55f,
-    val borderHighlightAlpha: Float = 0.25f
+    val borderHighlightAlpha: Float = 0.25f,
+    val borderHighlightEnabled: Boolean = true
 ) {
     fun sanitized(): GlassConfig = copy(
         navBlurRadiusDp = navBlurRadiusDp.coerceIn(0, 64),
@@ -91,12 +99,14 @@ data class LayoutConfig(
     val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
     val bubbleStyle: BubbleStyle = BubbleStyle.GLASS_ROUNDED,
     val bubbleCornerRadiusDp: Int = 18,
+    val cardCornerRadiusDp: Int = 18,
     val bubbleMaxWidthRatio: Float = 0.78f,
     val avatarShape: AvatarShape = AvatarShape.ROUNDED_SQUARE,
     val listDensity: ListDensity = ListDensity.COMFORTABLE
 ) {
     fun sanitized(): LayoutConfig = copy(
         bubbleCornerRadiusDp = bubbleCornerRadiusDp.coerceIn(0, 32),
+        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(0, 28),
         bubbleMaxWidthRatio = bubbleMaxWidthRatio.coerceIn(0.50f, 0.95f)
     )
 }
@@ -108,13 +118,15 @@ data class SkinAssetsConfig(
 )
 
 /**
- * Matches the SkinConfig JSON schema (.tgskin.zip) specification v1.
+ * Matches the SkinConfig JSON schema (.tgskin.zip) specification v1
+ * with backwards-compatible Phase B AppearancePreset & container tuning fields.
  */
 @Serializable
 data class SkinConfig(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val id: String = "default_frost_glass",
     val name: String = "清透磨砂",
+    val appearancePreset: AppearancePreset = AppearancePreset.DEEP_FROST,
     val appMode: AppMode = AppMode.ALL_IN_ONE,
     val performanceTier: PerformanceTier = PerformanceTier.TIER_REALTIME_GLASS,
     val wallpaper: WallpaperConfig = WallpaperConfig(),

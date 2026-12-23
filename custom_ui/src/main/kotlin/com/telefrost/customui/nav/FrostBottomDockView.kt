@@ -18,6 +18,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
@@ -294,11 +295,16 @@ class FrostBottomDockView(
                 clipPath.addRect(outerRect, Path.Direction.CW)
             }
 
-            val effectiveTier = ContrastGuard.resolveEffectiveTier(
-                requestedTier = currentSkin.performanceTier,
-                glassEnabled = currentSkin.glass.enabled,
-                sdkInt = Build.VERSION.SDK_INT
-            )
+            val isPureBlack = currentSkin.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED
+            val effectiveTier = if (isPureBlack) {
+                PerformanceTier.TIER_SOLID
+            } else {
+                ContrastGuard.resolveEffectiveTier(
+                    requestedTier = currentSkin.performanceTier,
+                    glassEnabled = currentSkin.glass.enabled,
+                    sdkInt = Build.VERSION.SDK_INT
+                )
+            }
 
             canvas.save()
             canvas.clipPath(clipPath)
@@ -306,13 +312,17 @@ class FrostBottomDockView(
             // 1) Draw backdrop material according to performance tier
             when (effectiveTier) {
                 PerformanceTier.TIER_SOLID -> {
-                    fillPaint.color = if (isDarkTheme) Color.parseColor("#FF16202A") else Color.parseColor("#FFFCFDFF")
+                    fillPaint.color = when {
+                        isPureBlack -> Color.parseColor("#FF090C11")
+                        isDarkTheme -> Color.parseColor("#FF16202A")
+                        else -> Color.parseColor("#FFFCFDFF")
+                    }
                     canvas.drawRect(outerRect, fillPaint)
                 }
                 PerformanceTier.TIER_STATIC_BLUR -> {
                     drawStaticBlurredWallpaperSlice(canvas)
-                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.16f).coerceIn(0.45f, 0.86f)
-                    val tintBase = if (isDarkTheme) Color.parseColor("#0D1623") else Color.parseColor("#F5FAFF")
+                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.14f).coerceIn(0.32f, 0.86f)
+                    val tintBase = if (isDarkTheme) Color.parseColor("#101D2E") else Color.parseColor("#F5FAFF")
                     fillPaint.color = ContrastGuard.withAlpha(tintBase, tintAlpha)
                     canvas.drawRect(outerRect, fillPaint)
                 }
@@ -324,9 +334,12 @@ class FrostBottomDockView(
                     } else {
                         drawStaticBlurredWallpaperSlice(canvas)
                     }
-                    // Keep navigation chrome dense enough so scrolling Compose cards behind the pill never clash with labels.
-                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.24f).coerceIn(0.68f, 0.88f)
-                    val tintBase = if (isDarkTheme) Color.parseColor("#0D1724") else Color.parseColor("#F5FAFF")
+                    val tintAlpha = if (isDarkTheme) {
+                        (currentSkin.glass.surfaceAlpha + 0.16f).coerceIn(0.36f, 0.84f)
+                    } else {
+                        (currentSkin.glass.surfaceAlpha + 0.22f).coerceIn(0.56f, 0.88f)
+                    }
+                    val tintBase = if (isDarkTheme) Color.parseColor("#101D2E") else Color.parseColor("#F5FAFF")
                     fillPaint.color = ContrastGuard.withAlpha(tintBase, tintAlpha)
                     canvas.drawRect(outerRect, fillPaint)
                 }
@@ -349,25 +362,28 @@ class FrostBottomDockView(
             fillPaint.color = ContrastGuard.withAlpha(accentColor, indicatorAlpha)
             canvas.drawRoundRect(indicatorRect, indicatorH / 2f, indicatorH / 2f, fillPaint)
 
-            // 3) 1dp Specular inner border highlight
-            val borderAlpha = if (effectiveTier == PerformanceTier.TIER_SOLID) {
-                if (isDarkTheme) 0.12f else 0.10f
-            } else {
-                currentSkin.glass.borderHighlightAlpha.coerceIn(0.14f, 0.45f)
-            }
-            val borderColor = if (isDarkTheme) {
-                ContrastGuard.withAlpha(Color.WHITE, borderAlpha)
-            } else {
-                ContrastGuard.withAlpha(Color.parseColor("#1E3A5F"), borderAlpha * 0.75f)
-            }
-            strokePaint.color = borderColor
-            strokePaint.strokeWidth = dp(1f)
-            if (isPill) {
-                val halfStroke = strokePaint.strokeWidth / 2f
-                outerRect.inset(halfStroke, halfStroke)
-                canvas.drawRoundRect(outerRect, cornerRadius - halfStroke, cornerRadius - halfStroke, strokePaint)
-            } else {
-                canvas.drawLine(0f, strokePaint.strokeWidth / 2f, w, strokePaint.strokeWidth / 2f, strokePaint)
+            // 3) 1dp Specular inner border highlight (honors borderHighlightEnabled toggle)
+            val showBorder = isPureBlack || (currentSkin.glass.borderHighlightEnabled && currentSkin.glass.borderHighlightAlpha > 0.01f)
+            if (showBorder) {
+                val borderAlpha = when {
+                    isPureBlack -> 0.16f
+                    effectiveTier == PerformanceTier.TIER_SOLID -> if (isDarkTheme) 0.12f else 0.10f
+                    else -> currentSkin.glass.borderHighlightAlpha.coerceIn(0.10f, 0.50f)
+                }
+                val borderColor = if (isDarkTheme) {
+                    ContrastGuard.withAlpha(Color.WHITE, borderAlpha)
+                } else {
+                    ContrastGuard.withAlpha(Color.parseColor("#1E3A5F"), borderAlpha * 0.75f)
+                }
+                strokePaint.color = borderColor
+                strokePaint.strokeWidth = dp(1f)
+                if (isPill) {
+                    val halfStroke = strokePaint.strokeWidth / 2f
+                    outerRect.inset(halfStroke, halfStroke)
+                    canvas.drawRoundRect(outerRect, cornerRadius - halfStroke, cornerRadius - halfStroke, strokePaint)
+                } else {
+                    canvas.drawLine(0f, strokePaint.strokeWidth / 2f, w, strokePaint.strokeWidth / 2f, strokePaint)
+                }
             }
 
             // 4) Draw 4 tabs (crisp icons + Chinese labels + unread badge)

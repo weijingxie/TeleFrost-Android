@@ -12,7 +12,9 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.skin.ContrastGuard
+import com.telefrost.customui.skin.LayoutDensityPolicy
 import org.telegram.ui.ActionBar.Theme
 
 data class CloudFolderChip(
@@ -217,12 +219,19 @@ class FrostTab1CategoryBar(
         accent: Int,
         onClick: () -> Unit
     ): TextView {
+        val skin = CustomHookBootstrap.currentSkinConfig()
+        val isPureBlack = skin.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED
+        val chipAlpha = skin.glass.surfaceAlpha.coerceIn(0.20f, 0.82f)
+        val chipHeightDp = LayoutDensityPolicy.categoryChipHeightDp(skin.layout.listDensity)
+        val chipRadiusDp = skin.layout.cardCornerRadiusDp.coerceIn(6, 20).toFloat()
+        val showStroke = skin.glass.borderHighlightEnabled && !isPureBlack
+
         return TextView(context).apply {
             text = label
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (chipHeightDp < 31f) 12.2f else 13f)
             typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            setPadding(dpInt(13f), dpInt(5f), dpInt(13f), dpInt(5f))
+            setPadding(dpInt(if (chipHeightDp < 31f) 11f else 13f), dpInt(4f), dpInt(if (chipHeightDp < 31f) 11f else 13f), dpInt(4f))
             setTextColor(
                 when {
                     selected && isDark -> Color.WHITE
@@ -232,29 +241,33 @@ class FrostTab1CategoryBar(
                 }
             )
             background = GradientDrawable().apply {
-                cornerRadius = dp(18f)
+                cornerRadius = dp(chipRadiusDp)
                 setColor(
                     when {
                         selected && isDark -> ContrastGuard.withAlpha(accent, 0.36f)
                         selected && !isDark -> ContrastGuard.withAlpha(accent, 0.16f)
-                        isDark -> ContrastGuard.withAlpha(Color.parseColor("#111D2C"), 0.62f)
-                        else -> ContrastGuard.withAlpha(Color.WHITE, 0.76f)
+                        isPureBlack -> Color.parseColor("#FF0E131B")
+                        isDark -> ContrastGuard.withAlpha(Color.parseColor("#132235"), (chipAlpha + 0.08f).coerceIn(0.28f, 0.78f))
+                        else -> ContrastGuard.withAlpha(Color.WHITE, (chipAlpha + 0.18f).coerceIn(0.45f, 0.88f))
                     }
                 )
-                setStroke(
-                    dpInt(1f),
-                    when {
-                        selected -> ContrastGuard.withAlpha(accent, if (isDark) 0.75f else 0.55f)
-                        isDark -> ContrastGuard.withAlpha(Color.WHITE, 0.18f)
-                        else -> ContrastGuard.withAlpha(Color.parseColor("#1E3A5F"), 0.14f)
-                    }
-                )
+                if (selected || showStroke || isPureBlack) {
+                    setStroke(
+                        dpInt(1f),
+                        when {
+                            selected -> ContrastGuard.withAlpha(accent, if (isDark) 0.78f else 0.55f)
+                            isPureBlack -> Color.parseColor("#24FFFFFF")
+                            isDark -> ContrastGuard.withAlpha(Color.WHITE, skin.glass.borderHighlightAlpha.coerceIn(0.12f, 0.45f))
+                            else -> ContrastGuard.withAlpha(Color.parseColor("#1E3A5F"), 0.14f)
+                        }
+                    )
+                }
             }
             layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                dpInt(32f)
+                dpInt(chipHeightDp)
             ).apply {
-                marginEnd = dpInt(7f)
+                marginEnd = dpInt(if (chipHeightDp < 31f) 6f else 7f)
             }
             isClickable = true
             isFocusable = true
