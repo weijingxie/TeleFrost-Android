@@ -74,4 +74,19 @@ object ConfigJson {
             IntelFeedConfig()
         }
     }
+
+    fun encodeDiscoverSearchConfig(config: DiscoverSearchConfig): String {
+        return instance.encodeToString(DiscoverSearchConfig.serializer(), config.sanitized())
+    }
+
+    fun decodeDiscoverSearchConfigOrDefault(raw: String?): DiscoverSearchConfig {
+        if (raw.isNullOrBlank()) return DiscoverSearchConfig()
+        return try {
+            instance.decodeFromString(DiscoverSearchConfig.serializer(), raw).sanitized()
+        } catch (_: SerializationException) {
+            DiscoverSearchConfig()
+        } catch (_: IllegalArgumentException) {
+            DiscoverSearchConfig()
+        }
+    }
 }

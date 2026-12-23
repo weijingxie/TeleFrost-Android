@@ -3,6 +3,7 @@ package com.telefrost.customui.bridge
 import android.app.Application
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ConfigRepository
+import com.telefrost.customui.config.DiscoverSearchConfig
 import com.telefrost.customui.config.HardcoreModsConfig
 import com.telefrost.customui.config.IntelFeedConfig
 import com.telefrost.customui.config.SkinConfig
@@ -73,6 +74,9 @@ object CustomHookBootstrap {
     private val _intelFeedConfig = MutableStateFlow(IntelFeedConfig())
     val intelFeedConfig: StateFlow<IntelFeedConfig> = _intelFeedConfig.asStateFlow()
 
+    private val _discoverSearchConfig = MutableStateFlow(DiscoverSearchConfig())
+    val discoverSearchConfig: StateFlow<DiscoverSearchConfig> = _discoverSearchConfig.asStateFlow()
+
     @JvmStatic
     fun install(application: Application) {
         if (!installed.compareAndSet(false, true)) {
@@ -138,6 +142,16 @@ object CustomHookBootstrap {
                 _intelFeedConfig.value = config
             }
         }
+        scope.launch {
+            repo.discoverSearchConfigFlow.collect { config ->
+                _discoverSearchConfig.value = config
+                filterController.updateManagedSearchBots(
+                    hideEnabled = config.hideManagedBotsFromTab1,
+                    dialogIds = config.managedBotUserIds(),
+                    usernamesLower = config.managedBotUsernamesLower()
+                )
+            }
+        }
 
         val appLifecycleDelegate = object : CustomHookBridge.AppLifecycleDelegate {
             override fun onAppCreated(app: Application) {
@@ -188,4 +202,6 @@ object CustomHookBootstrap {
     fun currentHardcoreModsConfig(): HardcoreModsConfig = _hardcoreModsConfig.value
 
     fun currentIntelFeedConfig(): IntelFeedConfig = _intelFeedConfig.value
+
+    fun currentDiscoverSearchConfig(): DiscoverSearchConfig = _discoverSearchConfig.value
 }

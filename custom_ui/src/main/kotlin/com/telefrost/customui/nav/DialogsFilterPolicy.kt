@@ -136,7 +136,11 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
     private val _stats = MutableStateFlow(FilteredDialogStats())
     val stats: StateFlow<FilteredDialogStats> = _stats.asStateFlow()
 
+    @Volatile
+    private var hideManagedSearchBots: Boolean = true
+
     private val hiddenSearchBotDialogIds = CopyOnWriteArraySet<Long>()
+    private val hiddenSearchBotUsernames = CopyOnWriteArraySet<String>()
 
     private val attachedBars = HashMap<Int, WeakReference<FrostTab1CategoryBar>>()
     private val attachedFragments = HashMap<Int, WeakReference<DialogsActivity>>()
@@ -145,6 +149,34 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
         hiddenSearchBotDialogIds.clear()
         hiddenSearchBotDialogIds.addAll(ids)
         reloadDialogsAcrossAccounts()
+    }
+
+    fun updateManagedSearchBots(
+        hideEnabled: Boolean,
+        dialogIds: Collection<Long>,
+        usernamesLower: Collection<String>
+    ) {
+        val nextIds = dialogIds.filter { it > 0L }.toSet()
+        val nextUsers = usernamesLower.map { it.trim().removePrefix("@").lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (hideManagedSearchBots == hideEnabled &&
+            hiddenSearchBotDialogIds == nextIds &&
+            hiddenSearchBotUsernames == nextUsers
+        ) {
+            return
+        }
+        hideManagedSearchBots = hideEnabled
+        hiddenSearchBotDialogIds.clear()
+        hiddenSearchBotDialogIds.addAll(nextIds)
+        hiddenSearchBotUsernames.clear()
+        hiddenSearchBotUsernames.addAll(nextUsers)
+        reloadDialogsAcrossAccounts()
+    }
+
+    private fun isManagedHiddenSearchBot(dialogId: Long, user: TLRPC.User?): Boolean {
+        if (!hideManagedSearchBots) return false
+        if (hiddenSearchBotDialogIds.contains(dialogId)) return true
+        val uname = user?.username?.trim()?.lowercase()
+        return user != null && user.bot && !uname.isNullOrEmpty() && hiddenSearchBotUsernames.contains(uname)
     }
 
     fun select(selection: Tab1Selection, account: Int) {
@@ -168,6 +200,11 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
         isBot: Boolean
     ): Boolean {
         val selfId = runCatching { UserConfig.getInstance(currentAccount).clientUserId }.getOrDefault(0L)
+        val user = if (isBot && dialogId > 0L) {
+            runCatching { AccountInstance.getInstance(currentAccount).messagesController.getUser(dialogId) }.getOrNull()
+        } else {
+            null
+        }
         return DialogsFilterPolicy.shouldHideDialog(
             appMode = AppMode.ALL_IN_ONE,
             dialogId = dialogId,
@@ -177,7 +214,7 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
             isBot = isBot,
             selfUserId = selfId,
             selection = _selection.value,
-            isHiddenSearchProxyBot = hiddenSearchBotDialogIds.contains(dialogId)
+            isHiddenSearchProxyBot = isManagedHiddenSearchBot(dialogId, user)
         )
     }
 
@@ -232,6 +269,7 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
             var isChannel = false
             var isGroup = false
 
+            var resolvedUser: TLRPC.User? = null
             if (DialogObject.isChatDialog(did)) {
                 val chat = messagesController.getChat(-did)
                 if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
@@ -242,6 +280,7 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
             } else if (DialogObject.isUserDialog(did)) {
                 isUser = true
                 val user = messagesController.getUser(did)
+                resolvedUser = user
                 if (user != null && user.bot) {
                     isBot = true
                 }
@@ -260,7 +299,7 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
                 isGroup = isGroup,
                 isChannel = isChannel,
                 isBot = isBot,
-                isHiddenSearchProxyBot = hiddenSearchBotDialogIds.contains(did)
+                isHiddenSearchProxyBot = isManagedHiddenSearchBot(did, resolvedUser)
             )
             if (keep) {
                 result.add(item)
@@ -376,7 +415,7 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
             } else if (DialogObject.isUserDialog(did)) {
                 val user = mc.getUser(did)
                 if (user != null && user.bot) {
-                    if (!hiddenSearchBotDialogIds.contains(did)) botUnread += u
+                    if (!isManagedHiddenSearchBot(did, user)) botUnread += u
                 } else if (did != selfId) {
                     privUnread += u
                 }

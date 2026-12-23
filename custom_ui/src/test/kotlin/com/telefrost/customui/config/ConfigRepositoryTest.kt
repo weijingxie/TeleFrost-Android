@@ -27,6 +27,7 @@ class ConfigRepositoryTest {
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
         assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
+        assertEquals(DiscoverSearchConfig(), repo.discoverSearchConfigFlow.first())
     }
 
     @Test
@@ -57,6 +58,10 @@ class ConfigRepositoryTest {
                 forwardWithoutQuoteByDefault = false
             )
         }
+        repo.updateDiscoverSearchConfig { current ->
+            current.withAddedBot("@custom_find_bot", "自定义")
+                .copy(hideManagedBotsFromTab1 = false, directorySortMode = DirectorySortMode.ACTIVITY)
+        }
 
         val updatedSkin = repo.skinConfigFlow.first()
         assertEquals(AppMode.MINIMALIST, updatedSkin.appMode)
@@ -73,10 +78,16 @@ class ConfigRepositoryTest {
         assertTrue(updatedMods.ghostHideOnlineStatus)
         assertEquals(false, updatedMods.forwardWithoutQuoteByDefault)
 
+        val updatedDiscover = repo.discoverSearchConfigFlow.first()
+        assertEquals("custom_find_bot", updatedDiscover.activeBotUsername)
+        assertEquals(false, updatedDiscover.hideManagedBotsFromTab1)
+        assertEquals(DirectorySortMode.ACTIVITY, updatedDiscover.directorySortMode)
+
         repo.resetToDefaults()
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
         assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
+        assertEquals(DiscoverSearchConfig(), repo.discoverSearchConfigFlow.first())
     }
 
     @Test
@@ -89,11 +100,13 @@ class ConfigRepositoryTest {
             prefs[ConfigRepository.KEY_SKIN_CONFIG_JSON] = "{{corrupted"
             prefs[ConfigRepository.KEY_TRANSLATION_CONFIG_JSON] = "null[]"
             prefs[ConfigRepository.KEY_HARDCORE_MODS_JSON] = "broken{"
+            prefs[ConfigRepository.KEY_DISCOVER_SEARCH_JSON] = "broken["
         }
 
         val repo = ConfigRepository(store)
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
         assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
+        assertEquals(DiscoverSearchConfig(), repo.discoverSearchConfigFlow.first())
     }
 }

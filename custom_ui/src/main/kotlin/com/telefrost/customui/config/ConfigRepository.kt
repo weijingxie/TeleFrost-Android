@@ -46,6 +46,10 @@ class ConfigRepository(
         ConfigJson.decodeIntelFeedConfigOrDefault(prefs[KEY_INTEL_FEED_JSON])
     }
 
+    val discoverSearchConfigFlow: Flow<DiscoverSearchConfig> = safePreferences.map { prefs ->
+        ConfigJson.decodeDiscoverSearchConfigOrDefault(prefs[KEY_DISCOVER_SEARCH_JSON])
+    }
+
     suspend fun saveSkinConfig(config: SkinConfig) {
         val sanitized = config.sanitized()
         dataStore.edit { prefs ->
@@ -99,12 +103,21 @@ class ConfigRepository(
         }
     }
 
+    suspend fun updateDiscoverSearchConfig(transform: (DiscoverSearchConfig) -> DiscoverSearchConfig) {
+        dataStore.edit { prefs ->
+            val current = ConfigJson.decodeDiscoverSearchConfigOrDefault(prefs[KEY_DISCOVER_SEARCH_JSON])
+            val updated = transform(current).sanitized()
+            prefs[KEY_DISCOVER_SEARCH_JSON] = ConfigJson.encodeDiscoverSearchConfig(updated)
+        }
+    }
+
     suspend fun resetToDefaults() {
         dataStore.edit { prefs ->
             prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(SkinConfig())
             prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(TranslationConfig())
             prefs[KEY_HARDCORE_MODS_JSON] = ConfigJson.encodeHardcoreModsConfig(HardcoreModsConfig())
             prefs[KEY_INTEL_FEED_JSON] = ConfigJson.encodeIntelFeedConfig(IntelFeedConfig())
+            prefs[KEY_DISCOVER_SEARCH_JSON] = ConfigJson.encodeDiscoverSearchConfig(DiscoverSearchConfig())
         }
     }
 
@@ -134,6 +147,7 @@ class ConfigRepository(
         internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
         internal val KEY_HARDCORE_MODS_JSON = stringPreferencesKey("hardcore_mods_config_json")
         internal val KEY_INTEL_FEED_JSON = stringPreferencesKey("intel_feed_config_json")
+        internal val KEY_DISCOVER_SEARCH_JSON = stringPreferencesKey("discover_search_config_json")
         internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v2_applied")
 
         fun create(context: Context): ConfigRepository {
