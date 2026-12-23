@@ -5661,6 +5661,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
+        // [CUSTOM_HOOK: toolbox_downloads]
+        if (getArguments() != null && getArguments().getBoolean("frost_open_downloads")) {
+            contentView.post(() -> {
+                if (fragmentView == contentView) {
+                    showSearch(true, true, false);
+                }
+            });
+        }
+        // [/CUSTOM_HOOK]
         return fragmentView;
     }
 
