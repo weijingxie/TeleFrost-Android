@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +43,7 @@ class WallpaperCacheManager(
         isDarkTheme: Boolean,
         onUpdated: ((LoadedWallpaperState) -> Unit)? = null
     ) {
-        val blurRadius = skin.glass.cardBlurRadiusDp.coerceIn(4, 48)
+        val blurRadius = skin.glass.cardBlurRadiusDp.coerceIn(0, 48)
         val globalUri = skin.wallpaper.globalUri ?: FrostDefaultWallpaper.DEFAULT_URI
         val chatUri = skin.wallpaper.chatOverrideUri ?: ""
         val key = "$globalUri|$chatUri|$isDarkTheme|$blurRadius|${skin.glass.enabled}"
@@ -59,7 +60,7 @@ class WallpaperCacheManager(
                 uriString = globalUri,
                 isDarkTheme = isDarkTheme
             )
-            val blurred = FastStackBlur.blurBitmap(
+            val blurred = if (blurRadius == 0) original else FastStackBlur.blurBitmap(
                 source = original,
                 radius = blurRadius,
                 downscaleFactor = 6
@@ -84,6 +85,7 @@ class WallpaperCacheManager(
                 averageLuminance = luminance,
                 isDarkTheme = isDarkTheme
             )
+            ensureActive()
             _state.value = nextState
             onUpdated?.invoke(nextState)
         }

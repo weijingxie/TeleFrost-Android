@@ -50,6 +50,13 @@ public final class CustomHookBridge {
     }
 
     public interface NavigationShellDelegate {
+        // [CUSTOM_HOOK: settings_entries]
+        @Nullable
+        default org.telegram.ui.ActionBar.BaseFragment createFrostSettingsPage(boolean advanced) {
+            return null;
+        }
+        // [/CUSTOM_HOOK]
+
         boolean isCustomShellEnabled();
 
         void attachBottomShell(@NonNull Activity activity, @NonNull ViewGroup rootContainer);

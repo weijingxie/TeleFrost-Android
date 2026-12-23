@@ -12,6 +12,8 @@ import android.widget.FrameLayout
 import com.telefrost.customui.config.AppMode
 import com.telefrost.customui.config.ConfigRepository
 import com.telefrost.customui.config.SkinConfig
+import com.telefrost.customui.settings.AdvancedSettingsFragment
+import com.telefrost.customui.settings.AppearanceSettingsFragment
 import com.telefrost.customui.skin.WallpaperCacheManager
 import com.telefrost.customui.tabs.FrostDiscoverFragment
 import com.telefrost.customui.tabs.FrostMeFragment
@@ -104,6 +106,9 @@ class FrostNavigationController(
     }
 
     override fun isCustomShellEnabled(): Boolean = true
+
+    override fun createFrostSettingsPage(advanced: Boolean): BaseFragment =
+        if (advanced) AdvancedSettingsFragment() else AppearanceSettingsFragment()
 
     override fun shouldShowBottomDock(): Boolean = AppModePolicy.resolve(currentSkin.appMode).showBottomDock
 

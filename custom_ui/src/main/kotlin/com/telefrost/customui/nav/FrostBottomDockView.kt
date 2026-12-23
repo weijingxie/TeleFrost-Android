@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.telefrost.customui.config.DockStyle
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.skin.ContrastGuard
@@ -284,7 +285,7 @@ class FrostBottomDockView(
 
             val isPill = currentSkin.layout.dockStyle == DockStyle.FLOATING_PILL
             val contentH = if (isPill) h else max(dp(CLASSIC_HEIGHT_DP), h - bottomInsetPx)
-            val cornerRadius = if (isPill) h / 2f else 0f
+            val cornerRadius = if (isPill) min(h / 2f, dp(currentSkin.glass.cornerRadiusDp.toFloat())) else 0f
 
             outerRect.set(0f, 0f, w, h)
             clipPath.reset()
@@ -306,7 +307,11 @@ class FrostBottomDockView(
             // 1) Draw backdrop material according to performance tier
             when (effectiveTier) {
                 PerformanceTier.TIER_SOLID -> {
-                    fillPaint.color = if (isDarkTheme) Color.parseColor("#FF16202A") else Color.parseColor("#FFFCFDFF")
+                    fillPaint.color = when {
+                        isDarkTheme && currentSkin.appearancePreset == AppearancePreset.AMOLED -> Color.BLACK
+                        isDarkTheme -> Color.parseColor("#FF16202A")
+                        else -> Color.parseColor("#FFFCFDFF")
+                    }
                     canvas.drawRect(outerRect, fillPaint)
                 }
                 PerformanceTier.TIER_STATIC_BLUR -> {
@@ -325,7 +330,7 @@ class FrostBottomDockView(
                         drawStaticBlurredWallpaperSlice(canvas)
                     }
                     // Keep navigation chrome dense enough so scrolling Compose cards behind the pill never clash with labels.
-                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.24f).coerceIn(0.68f, 0.88f)
+                    val tintAlpha = (currentSkin.glass.surfaceAlpha + 0.14f).coerceIn(0.42f, 0.88f)
                     val tintBase = if (isDarkTheme) Color.parseColor("#0D1724") else Color.parseColor("#F5FAFF")
                     fillPaint.color = ContrastGuard.withAlpha(tintBase, tintAlpha)
                     canvas.drawRect(outerRect, fillPaint)
@@ -353,7 +358,7 @@ class FrostBottomDockView(
             val borderAlpha = if (effectiveTier == PerformanceTier.TIER_SOLID) {
                 if (isDarkTheme) 0.12f else 0.10f
             } else {
-                currentSkin.glass.borderHighlightAlpha.coerceIn(0.14f, 0.45f)
+                currentSkin.glass.borderHighlightAlpha.coerceIn(0f, 0.45f)
             }
             val borderColor = if (isDarkTheme) {
                 ContrastGuard.withAlpha(Color.WHITE, borderAlpha)
@@ -365,7 +370,8 @@ class FrostBottomDockView(
             if (isPill) {
                 val halfStroke = strokePaint.strokeWidth / 2f
                 outerRect.inset(halfStroke, halfStroke)
-                canvas.drawRoundRect(outerRect, cornerRadius - halfStroke, cornerRadius - halfStroke, strokePaint)
+                val strokeRadius = (cornerRadius - halfStroke).coerceAtLeast(0f)
+                canvas.drawRoundRect(outerRect, strokeRadius, strokeRadius, strokePaint)
             } else {
                 canvas.drawLine(0f, strokePaint.strokeWidth / 2f, w, strokePaint.strokeWidth / 2f, strokePaint)
             }

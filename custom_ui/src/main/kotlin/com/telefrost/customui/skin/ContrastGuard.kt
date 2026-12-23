@@ -67,7 +67,7 @@ object ContrastGuard {
         val safeWallLum = wallpaperLuminance.coerceIn(0f, 1f)
         val effectiveTier = resolveEffectiveTier(skin.performanceTier, skin.glass.enabled, sdkInt)
 
-        val rawDimming = if (isDarkTheme) skin.wallpaper.darkModeDimming.coerceIn(0f, 1f) else 0f
+        val rawDimming = skin.wallpaper.darkModeDimming.coerceIn(0f, 1f)
         // Avoid crushing already-dark wallpapers to near-black while keeping full dimming on bright wallpapers.
         val baseDimming = if (isDarkTheme && safeWallLum < 0.28f) {
             rawDimming * (0.35f + 0.65f * (safeWallLum / 0.28f))

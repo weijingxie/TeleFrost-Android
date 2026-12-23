@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import dev.chrisbanes.haze.HazeState
@@ -38,7 +39,7 @@ fun rememberFrostHazeState(): HazeState = rememberHazeState()
 @Composable
 fun Modifier.frostGlassSurface(
     hazeState: HazeState?,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape? = null,
     isNavigationChrome: Boolean = false,
     skin: SkinConfig? = null,
     darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme())
@@ -70,15 +71,17 @@ fun Modifier.frostGlassSurface(
         )
     )
 
-    val clipped = this.clip(shape)
+    val surfaceShape = shape ?: RoundedCornerShape(effectiveSkin.glass.cornerRadiusDp.dp)
+    val clipped = this.clip(surfaceShape)
+    val amoled = darkTheme && effectiveSkin.appearancePreset == AppearancePreset.AMOLED
     return when (tier) {
         PerformanceTier.TIER_SOLID -> {
-            clipped.background(if (darkTheme) Color(0xFF17212B) else Color.White)
+            clipped.background(if (amoled) Color.Black else if (darkTheme) Color(0xFF17212B) else Color.White)
         }
         PerformanceTier.TIER_STATIC_BLUR -> {
             clipped
                 .background(baseColor.copy(alpha = surfaceAlpha))
-                .border(width = 1.dp, brush = borderBrush, shape = shape)
+                .border(width = 1.dp, brush = borderBrush, shape = surfaceShape)
         }
         PerformanceTier.TIER_REALTIME_GLASS -> {
             val styled = if (hazeState != null) {
@@ -93,7 +96,7 @@ fun Modifier.frostGlassSurface(
             } else {
                 clipped.background(baseColor.copy(alpha = surfaceAlpha))
             }
-            styled.border(width = 1.dp, brush = borderBrush, shape = shape)
+            styled.border(width = 1.dp, brush = borderBrush, shape = surfaceShape)
         }
     }
 }
@@ -102,14 +105,14 @@ fun Modifier.frostGlassSurface(
 fun FrostGlassCard(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp? = null,
     darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier.frostGlassSurface(
             hazeState = hazeState,
-            shape = RoundedCornerShape(cornerRadius),
+            shape = cornerRadius?.let { RoundedCornerShape(it) },
             isNavigationChrome = false,
             darkTheme = darkTheme
         ),
@@ -121,7 +124,7 @@ fun FrostGlassCard(
 fun FrostGlassBar(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape? = null,
     darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
     content: @Composable BoxScope.() -> Unit
 ) {

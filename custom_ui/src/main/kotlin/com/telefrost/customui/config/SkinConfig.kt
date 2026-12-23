@@ -3,6 +3,33 @@ package com.telefrost.customui.config
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class AppearancePreset(val label: String, val telegramTheme: String, val dark: Boolean) {
+    FROST_DARK("深邃毛玻璃", "Dark Blue", true),
+    AMOLED("纯黑极简", "Night", true),
+    FROST_LIGHT("浅色毛玻璃", "Day", false);
+
+    fun applyTo(skin: SkinConfig): SkinConfig = when (this) {
+        FROST_DARK -> skin.copy(
+            appearancePreset = this,
+            performanceTier = PerformanceTier.TIER_REALTIME_GLASS,
+            wallpaper = skin.wallpaper.copy(darkModeDimming = 0.35f, scrimAlpha = 0.28f),
+            glass = GlassConfig()
+        )
+        AMOLED -> skin.copy(
+            appearancePreset = this,
+            performanceTier = PerformanceTier.TIER_SOLID,
+            glass = skin.glass.copy(enabled = false)
+        )
+        FROST_LIGHT -> skin.copy(
+            appearancePreset = this,
+            performanceTier = PerformanceTier.TIER_REALTIME_GLASS,
+            wallpaper = skin.wallpaper.copy(darkModeDimming = 0f, scrimAlpha = 0.12f),
+            glass = GlassConfig(surfaceAlpha = 0.60f)
+        )
+    }
+}
+
+@Serializable
 enum class AppMode {
     MINIMALIST,
     ALL_IN_ONE,
@@ -62,13 +89,15 @@ data class GlassConfig(
     val navBlurRadiusDp: Int = 24,
     val cardBlurRadiusDp: Int = 12,
     val surfaceAlpha: Float = 0.55f,
-    val borderHighlightAlpha: Float = 0.25f
+    val borderHighlightAlpha: Float = 0.25f,
+    val cornerRadiusDp: Int = 18
 ) {
     fun sanitized(): GlassConfig = copy(
         navBlurRadiusDp = navBlurRadiusDp.coerceIn(0, 64),
         cardBlurRadiusDp = cardBlurRadiusDp.coerceIn(0, 64),
         surfaceAlpha = surfaceAlpha.coerceIn(0f, 1f),
-        borderHighlightAlpha = borderHighlightAlpha.coerceIn(0f, 1f)
+        borderHighlightAlpha = borderHighlightAlpha.coerceIn(0f, 1f),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36)
     )
 }
 
@@ -121,7 +150,8 @@ data class SkinConfig(
     val glass: GlassConfig = GlassConfig(),
     val accent: AccentConfig = AccentConfig(),
     val layout: LayoutConfig = LayoutConfig(),
-    val assets: SkinAssetsConfig = SkinAssetsConfig()
+    val assets: SkinAssetsConfig = SkinAssetsConfig(),
+    val appearancePreset: AppearancePreset = AppearancePreset.FROST_DARK
 ) {
     fun sanitized(): SkinConfig = copy(
         schemaVersion = if (schemaVersion <= 0) CURRENT_SCHEMA_VERSION else schemaVersion,

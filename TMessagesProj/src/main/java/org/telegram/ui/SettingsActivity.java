@@ -796,6 +796,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
+        // [CUSTOM_HOOK: settings_entries]
+        if (org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled()) {
+            items.add(SettingCell.Factory.of(8011, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_chat, "外观与布局"));
+            items.add(SettingCell.Factory.of(8012, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, "硬核魔改"));
+        }
+        // [/CUSTOM_HOOK]
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
@@ -907,6 +913,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            // [CUSTOM_HOOK: settings_entries]
+            case 8011:
+            case 8012:
+                BaseFragment frostPage = org.telegram.messenger.CustomHookBridge.getNavigationShell().createFrostSettingsPage(item.id == 8012);
+                if (frostPage != null) presentSettingFragment(frostPage);
+                break;
+            // [/CUSTOM_HOOK]
             case 1:
                 presentSettingFragment(new UserInfoActivity());
                 break;

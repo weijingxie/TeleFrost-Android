@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.config.AppMode
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.nav.AppModePolicy
@@ -109,6 +110,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         val secondaryText = if (dark) Color(0xFF94A3B8) else Color(0xFF475569)
         val accent = MaterialTheme.colorScheme.primary
         val modeInfo = AppModePolicy.resolve(skin.appMode)
+        val compactCards = skin.layout.listDensity == ListDensity.COMPACT
 
         LazyColumn(
             state = listState,
@@ -122,7 +124,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 top = 14.dp,
                 bottom = 94.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactCards) 6.dp else 12.dp)
         ) {
             item(key = "header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -168,7 +170,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                     FrostGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         hazeState = hazeState,
-                        cornerRadius = 16.dp,
+
                         darkTheme = dark
                     ) {
                         Row(
@@ -211,7 +213,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                     FrostGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         hazeState = hazeState,
-                        cornerRadius = 20.dp,
+
                         darkTheme = dark
                     ) {
                         Column(
@@ -249,13 +251,13 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                             .fillMaxWidth()
                             .clickable { openChannel(channel.chatId) },
                         hazeState = hazeState,
-                        cornerRadius = 18.dp,
+
                         darkTheme = dark
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = if (compactCards) 7.dp else 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -329,7 +331,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 FrostGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    cornerRadius = 16.dp,
+
                     darkTheme = dark
                 ) {
                     Row(

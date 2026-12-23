@@ -2,12 +2,14 @@ package com.telefrost.customui.skin
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import org.telegram.messenger.CustomHookBridge
@@ -61,6 +63,7 @@ internal data class ThemeKeyIds(
  */
 internal data class FrostThemePalette(
     val active: Boolean,
+    val amoled: Boolean,
     val profile: BackdropReadabilityProfile,
     val keys: ThemeKeyIds,
     val autoContrastText: Boolean,
@@ -73,6 +76,13 @@ internal data class FrostThemePalette(
     val modalGrayBg: Int
 ) {
     fun resolveOverride(colorKey: Int, originalColor: Int): Int? {
+        if (amoled) {
+            return when (colorKey) {
+                keys.windowBackgroundWhite, keys.windowBackgroundGray, keys.actionBarDefault,
+                keys.actionBarDefaultArchived, keys.chatMessagePanelBackground -> Color.BLACK
+                else -> null
+            }
+        }
         if (!active) return null
 
         return when (colorKey) {
@@ -148,6 +158,7 @@ internal data class FrostThemePalette(
 
             return FrostThemePalette(
                 active = active,
+                amoled = isDarkTheme && skin.appearancePreset == AppearancePreset.AMOLED,
                 profile = profile,
                 keys = keys,
                 autoContrastText = skin.wallpaper.autoContrastText,
