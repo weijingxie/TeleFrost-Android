@@ -293,7 +293,7 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
                 HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", "hide_typing")
                 HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", "hide_online")
                 HardcoreSwitch("隐藏频道赞助广告", "重新打开频道后生效。", "hide_sponsored")
-                HardcoreSwitch("一键翻译", "主动翻译时将选中的文本发送给所选翻译服务。", "quick_translation")
+                HardcoreSwitch("一键翻译", "默认译为简体中文。首选服务不可用时，会尝试其他翻译服务和 Telegram。", "quick_translation")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((provider, title) in listOf(
                         TranslationProviderType.GOOGLE_FREE to "Google",

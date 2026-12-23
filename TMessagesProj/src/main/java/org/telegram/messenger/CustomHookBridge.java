@@ -215,6 +215,11 @@ public final class CustomHookBridge {
             return false;
         }
 
+        @Nullable
+        default String resolveMessageTranslationTarget() {
+            return null;
+        }
+
         default boolean shouldKeepOriginalText() {
             return true;
         }

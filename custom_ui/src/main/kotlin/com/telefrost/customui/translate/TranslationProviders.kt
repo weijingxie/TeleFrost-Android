@@ -5,6 +5,7 @@ import com.telefrost.customui.config.TranslationProviderType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -346,7 +347,11 @@ class TelegramNativeProvider : TranslationProvider {
         targetLang: String,
         config: TranslationConfig,
         account: Int
-    ): Result<String> = suspendCancellableCoroutine { cont ->
+    ): Result<String> = withTimeoutOrNull(12_000) {
+        requestTranslation(text, targetLang, account)
+    } ?: Result.failure(IllegalStateException("Telegram 翻译请求超时"))
+
+    private suspend fun requestTranslation(text: String, targetLang: String, account: Int): Result<String> = suspendCancellableCoroutine { cont ->
         val req = TLRPC.TL_messages_translateText().apply {
             flags = flags or 2
             val entityText = TLRPC.TL_textWithEntities().apply { this.text = text }
@@ -374,7 +379,8 @@ class TelegramNativeProvider : TranslationProvider {
     private fun mapTelegramLangCode(lang: String): String {
         val norm = LanguageHeuristics.normalizeTargetLanguage(lang).lowercase()
         return when {
-            norm.startsWith("zh") -> "zh"
+            norm == "zh-cn" -> "zh"
+            norm == "zh-tw" -> "zh-TW"
             norm.contains("-") -> norm.substringBefore("-")
             else -> norm
         }

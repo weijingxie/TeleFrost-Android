@@ -73,6 +73,36 @@ class TranslationManagerTest {
     }
 
     @Test
+    fun englishMessageFallsBackToTelegramWhenBothWebProvidersFail() = runTest {
+        val attempts = mutableListOf<TranslationProviderType>()
+        val responses = mapOf(
+            TranslationProviderType.GOOGLE_FREE to Result.failure<String>(IllegalStateException("HTTP 429")),
+            TranslationProviderType.BING_FREE to Result.failure<String>(IllegalStateException("HTTP 404")),
+            TranslationProviderType.TELEGRAM_NATIVE to Result.success("会议明天开始。")
+        )
+        val providers = responses.mapValues { (providerType, response) ->
+            object : TranslationProvider {
+                override val type = providerType
+
+                override suspend fun translate(text: String, targetLang: String, config: TranslationConfig, account: Int): Result<String> {
+                    assertEquals("The meeting starts tomorrow.", text)
+                    assertEquals("zh-CN", targetLang)
+                    assertEquals(3, account)
+                    attempts.add(type)
+                    return response
+                }
+            }
+        }
+        val manager = TranslationManager(InMemoryLruTranslationCache(), providers)
+
+        val outcome = manager.translate("The meeting starts tomorrow.", TranslationConfig(), account = 3).getOrThrow()
+
+        assertEquals(responses.keys.toList(), attempts)
+        assertEquals(TranslationProviderType.TELEGRAM_NATIVE, outcome.providerUsed)
+        assertEquals("会议明天开始。", outcome.translatedText)
+    }
+
+    @Test
     fun botButtonCache_returnsSlotAndTextFallbackTranslations() {
         val manager = TranslationManager(cache = InMemoryLruTranslationCache(), providers = emptyMap())
         manager.putBotButtonTranslation(

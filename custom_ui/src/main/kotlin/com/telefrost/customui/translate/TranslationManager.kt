@@ -20,7 +20,7 @@ data class TranslationOutcome(
  * Central translation orchestrator:
  * - Two-tier L1 LRU + L2 SQLite cache
  * - Optional OpenCC Traditional -> Simplified post-processing & shortcut
- * - Primary engine dispatch with automatic fallback chain (Google Free -> Bing Free)
+ * - Primary engine dispatch with Google, Microsoft, and Telegram fallback
  * - Fast concurrent memory cache for Bot Inline Keyboard in-place button labels
  */
 class TranslationManager(
@@ -90,11 +90,12 @@ class TranslationManager(
             )
         }
 
-        // 2) Build fallback chain: primary -> GOOGLE_FREE -> BING_FREE (deduplicated)
+        // The native route can still work on the existing Telegram connection when HTTPS providers fail.
         val attemptChain = LinkedHashSet<TranslationProviderType>().apply {
             add(config.provider)
             add(TranslationProviderType.GOOGLE_FREE)
             add(TranslationProviderType.BING_FREE)
+            add(TranslationProviderType.TELEGRAM_NATIVE)
         }
 
         var lastError: Throwable? = null

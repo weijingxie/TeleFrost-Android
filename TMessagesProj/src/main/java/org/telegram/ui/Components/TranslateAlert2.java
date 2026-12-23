@@ -323,7 +323,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
         // [CUSTOM-HOOK-START: route manual translate sheet to custom engine]
         if (org.telegram.messenger.CustomHookBridge.getTranslationHook().isCustomTranslationEnabled() && !reqSum && reqRichMessage == null && reqText != null && reqText.length() > 0) {
-            String frostLang = toLanguage != null ? toLanguage.split("_")[0] : "zh-CN";
+            String frostLang = toLanguage;
             if ("nb".equals(frostLang)) frostLang = "no";
             org.telegram.messenger.CustomHookBridge.getTranslationHook().translateTextAsync(currentAccount, reqText.toString(), normalizeLanguage(frostLang), false, new org.telegram.messenger.CustomHookBridge.TranslationResultCallback() {
                 @Override public void onSuccess(String translatedText) { firstTranslation = false; textView.setText(preprocessText(translatedText)); adapter.updateMainView(textViewContainer); }
@@ -1904,7 +1904,12 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     }
 
     public static String getToLanguage() {
-        return MessagesController.getGlobalMainSettings().getString("translate_to_language", LocaleController.getInstance().getCurrentLocale().getLanguage());
+        return MessagesController.getGlobalMainSettings().getString("translate_to_language", getDefaultToLanguage());
+    }
+
+    public static String getDefaultToLanguage() {
+        final String customTarget = org.telegram.messenger.CustomHookBridge.getTranslationHook().resolveMessageTranslationTarget();
+        return TextUtils.isEmpty(customTarget) ? LocaleController.getInstance().getCurrentLocale().getLanguage() : customTarget;
     }
 
     public static void setToLanguage(String toLang) {

@@ -80,6 +80,10 @@ class FrostTranslationController(
 
     override fun shouldForceShowManualTranslate(): Boolean = isCustomTranslationEnabled()
 
+    override fun resolveMessageTranslationTarget(): String? = currentConfig.targetLanguage
+        .takeIf { isCustomTranslationEnabled() }
+        ?.let(LanguageHeuristics::normalizeTargetLanguage)
+
     override fun shouldKeepOriginalText(): Boolean = currentConfig.keepOriginalText
 
     override fun convertScriptIfNeeded(text: CharSequence?): CharSequence? {

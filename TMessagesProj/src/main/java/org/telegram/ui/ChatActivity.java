@@ -33564,7 +33564,7 @@ public class ChatActivity extends BaseFragment implements
                     });
                     if (option == OPTION_TRANSLATE) {
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
-                        String toLangDefault = LocaleController.getInstance().getCurrentLocale().getLanguage();
+                        String toLangDefault = TranslateAlert2.getDefaultToLanguage();
                         String toLang = TranslateAlert2.getToLanguage();
                         int[] messageIdToTranslate = new int[] { message.getId() };
                         final CharSequence finalMessageText = message.getMessageTextToTranslate(groupedMessages, messageIdToTranslate);
@@ -33635,8 +33635,9 @@ public class ChatActivity extends BaseFragment implements
                             });
                         } else if (LanguageDetector.hasSupport()) {
                             final String[] fromLang = {null};
-                            cell.setVisibility(View.GONE);
-                            waitForLangDetection.set(true);
+                            final boolean allowAutoDetect = org.telegram.messenger.CustomHookBridge.getTranslationHook().shouldForceShowManualTranslate();
+                            cell.setVisibility(allowAutoDetect ? View.VISIBLE : View.GONE);
+                            waitForLangDetection.set(!allowAutoDetect);
                             LanguageDetector.detectLanguage(
                                 finalMessageText.toString(),
                                 (String lang) -> {
@@ -33646,6 +33647,8 @@ public class ChatActivity extends BaseFragment implements
                                         (currentChat != null && (currentChat.has_link || ChatObject.isPublic(currentChat)) || selectedObject.messageOwner.fwd_from != null) && ("uk".equals(fromLang[0]) || "ru".equals(fromLang[0]))
                                     )) {
                                         cell.setVisibility(View.VISIBLE);
+                                    } else if (fromLang[0] != null && !TranslateController.UNKNOWN_LANGUAGE.equals(fromLang[0])) {
+                                        cell.setVisibility(View.GONE);
                                     }
                                     waitForLangDetection.set(false);
                                     if (onLangDetectionDone.get() != null) {
