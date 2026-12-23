@@ -16,6 +16,7 @@ import com.telefrost.customui.settings.AdvancedSettingsFragment
 import com.telefrost.customui.settings.AppearanceSettingsFragment
 import com.telefrost.customui.skin.WallpaperCacheManager
 import com.telefrost.customui.tabs.FrostDiscoverFragment
+import com.telefrost.customui.tabs.FrostDirectoryFragment
 import com.telefrost.customui.tabs.FrostMeFragment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -124,11 +125,7 @@ class FrostNavigationController(
         return when (position) {
             FrostTab.CHATS.index -> null // Let MainTabsActivity instantiate native DialogsActivity
             FrostTab.DISCOVER.index -> FrostDiscoverFragment()
-            FrostTab.SPACE.index -> ContactsActivity(Bundle().apply {
-                putBoolean("hasMainTabs", true)
-                putBoolean("needPhonebook", true)
-                putBoolean("needFinishFragment", false)
-            })
+            FrostTab.SPACE.index -> FrostDirectoryFragment()
             FrostTab.ME.index -> SettingsActivity(Bundle().apply { putBoolean("hasMainTabs", true) })
             else -> null
         }
