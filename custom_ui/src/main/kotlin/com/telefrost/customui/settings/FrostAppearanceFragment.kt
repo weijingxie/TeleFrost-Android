@@ -440,7 +440,7 @@ class FrostAppearanceFragment : ComposeHostFragment() {
                                         cur.copy(
                                             wallpaper = cur.wallpaper.copy(
                                                 darkModeDimming = v,
-                                                scrimAlpha = (v * 0.42f).coerceIn(0.10f, 0.45f)
+                                                scrimAlpha = (v * 0.25f).coerceIn(0.04f, 0.28f)
                                             )
                                         )
                                     }

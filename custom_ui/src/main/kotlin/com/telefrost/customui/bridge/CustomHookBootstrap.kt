@@ -86,7 +86,6 @@ object CustomHookBootstrap {
         val transController = FrostTranslationController(translationManager, scope)
         translationController = transController
 
-        var firstSkinEmission = true
         scope.launch {
             if (FrostDefaultWallpaper.hasBundledPortraitWallpapers(application.applicationContext)) {
                 val applied = repo.ensureBundledPortraitPresetApplied { cur ->
@@ -100,10 +99,9 @@ object CustomHookBootstrap {
                 _skinConfig.value = config
                 interceptor.onSkinConfigUpdated(
                     skin = config,
-                    triggerNativeRefresh = !firstSkinEmission
+                    triggerNativeRefresh = true
                 )
                 navController.onSkinConfigUpdated(config)
-                firstSkinEmission = false
             }
         }
         scope.launch {

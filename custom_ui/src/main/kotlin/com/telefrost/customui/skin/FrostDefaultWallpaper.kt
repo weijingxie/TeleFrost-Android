@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.net.Uri
+import android.util.Log
 import java.io.File
 import java.io.InputStream
 import kotlin.math.max
@@ -24,7 +25,8 @@ object FrostDefaultWallpaper {
     const val DEFAULT_URI: String = "local://wallpapers/bg_main.webp"
     const val BUNDLED_GLOBAL_PORTRAIT_URI: String = "local://wallpapers/bg_global_portrait.jpg"
     const val BUNDLED_CHAT_PORTRAIT_URI: String = "local://wallpapers/bg_chat_portrait.jpg"
-    private const val MAX_DECODE_DIMENSION: Int = 1440
+    private const val TAG: String = "TeleFrostWallpaper"
+    private const val MAX_DECODE_DIMENSION: Int = 2048
 
     fun hasBundledPortraitWallpapers(context: Context): Boolean {
         return runCatching {
@@ -43,8 +45,10 @@ object FrostDefaultWallpaper {
         if (!uriString.isNullOrBlank()) {
             val loaded = tryLoadUri(context, uriString, MAX_DECODE_DIMENSION)
             if (loaded != null) {
+                Log.i(TAG, "Decoded wallpaper uri=$uriString size=${loaded.width}x${loaded.height}")
                 return loaded
             }
+            Log.w(TAG, "Failed to decode wallpaper uri=$uriString, falling back to aurora")
         }
         return generateDefaultFrostAurora(
             width = targetWidth.coerceIn(360, 1080),
@@ -88,7 +92,8 @@ object FrostDefaultWallpaper {
                     )
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "tryLoadUri error for $uriString: ${t.message}")
             null
         }
     }

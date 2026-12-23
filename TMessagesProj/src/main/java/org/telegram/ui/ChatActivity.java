@@ -44998,13 +44998,13 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public Drawable getWallpaperDrawable() {
-            if (backgroundDrawable != null) {
-                return backgroundDrawable;
-            }
-            // [CUSTOM-HOOK-START: global frosted wallpaper in ChatActivity theme delegate]
+            // [CUSTOM-HOOK-START: custom chat portrait wallpaper priority in ChatActivity theme delegate]
             Drawable customBg = getContext() != null ? org.telegram.messenger.CustomHookBridge.getThemeHook().resolveChatBackgroundDrawable(getContext()) : null;
             if (customBg != null) return customBg;
             // [CUSTOM-HOOK-END]
+            if (backgroundDrawable != null) {
+                return backgroundDrawable;
+            }
             return Theme.getCachedWallpaperNonBlocking();
         }
 
@@ -45655,16 +45655,24 @@ public class ChatActivity extends BaseFragment implements
         if (contentView == null || parentThemeDelegate != null) {
             return;
         }
+        // [CUSTOM-HOOK-START: custom chat portrait wallpaper continuation in ChatActivity]
+        final Drawable customBg = (!isCompactMode() && getContext() != null) ? org.telegram.messenger.CustomHookBridge.getThemeHook().resolveChatBackgroundDrawable(getContext()) : null;
+        if (customBg != null) {
+            if (contentView.getBackgroundImage() != customBg) {
+                contentView.setBackgroundImage(customBg, false);
+            } else {
+                contentView.invalidateBackground();
+            }
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if (themeDelegate.backgroundDrawable != null && contentView.getBackgroundImage() != null) {
             return;
         }
         if (contentView.getBackgroundImage() == null || AndroidUtilities.isTablet()) {
             // compact mode starts with its plain background, a chat drawn by the pull-down transition never swaps it in
-            // [CUSTOM-HOOK-START: global frosted wallpaper continuation in ChatActivity]
-            final Drawable customBg = (!isCompactMode() && getContext() != null) ? org.telegram.messenger.CustomHookBridge.getThemeHook().resolveChatBackgroundDrawable(getContext()) : null;
-            final Drawable drawable = customBg != null ? customBg : (isCompactMode() ? contentView.getCompactBackground() : Theme.getCachedWallpaper());
-            contentView.setBackgroundImage(drawable, customBg == null && !isCompactMode() && Theme.isWallpaperMotion());
-            // [CUSTOM-HOOK-END]
+            final Drawable drawable = isCompactMode() ? contentView.getCompactBackground() : Theme.getCachedWallpaper();
+            contentView.setBackgroundImage(drawable, !isCompactMode() && Theme.isWallpaperMotion());
         }
     }
 

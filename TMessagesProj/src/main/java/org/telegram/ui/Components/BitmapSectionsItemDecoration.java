@@ -160,6 +160,15 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void onDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent) return;
         updateBackgroundColor();
+        // [CUSTOM-HOOK-START: translucent frosted glass sections without opaque wall]
+        if (Color.alpha(backgroundPaint.getColor()) < 0xFF) {
+            if (drawBackground && Color.alpha(backgroundPaint.getColor()) > 0) {
+                canvas.drawRect(0.0f, 0.0f, parent.getWidth(), parent.getHeight(), backgroundPaint);
+            }
+            drawSectionsBackgrounds(canvas);
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if (!drawBackground) {
             drawSectionsBackgrounds(canvas);
             return;
@@ -492,7 +501,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
                 parent.getWidth() - parent.getPaddingRight() - padding,
                 drawTo
         );
-        if (ownCorners) {
+        if (ownCorners || Color.alpha(backgroundPaint.getColor()) < 0xFF) {
             final float topRadius = isTopWithContentAbove(drawFrom) ? 0.0f : radius * drawAlpha;
             drawSectionBackground.run(canvas, backgroundRect, topRadius, radius * drawAlpha, drawAlpha);
             return;
@@ -531,7 +540,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             }
             if (from < to) {
                 backgroundRect.set(parent.getPaddingLeft() + padding, from, parent.getWidth() - parent.getPaddingRight() - padding, to);
-                if (ownCorners) {
+                if (ownCorners || Color.alpha(backgroundPaint.getColor()) < 0xFF) {
                     drawSectionBackground.run(canvas, backgroundRect, isTopWithContentAbove(from) ? 0.0f : radius, radius, 1.0f);
                 } else {
                     drawSectionRect(canvas, backgroundRect, 1.0f);
@@ -551,7 +560,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
                 Math.min(parent.getHeight() - (parent.applyPaddingToSections ? parent.getPaddingBottom() : -radius), RecyclerListView.bottom(to) + (hasBelow ? radius : 0.0f) - bottomMargin)
         );
         if (backgroundRect.bottom < backgroundRect.top) return;
-        if (ownCorners) {
+        if (ownCorners || Color.alpha(backgroundPaint.getColor()) < 0xFF) {
             // rounded where the section starts or ends on the screen, as the corners of onDrawOver would be
             final int fromPosition = parent.getChildAdapterPosition(from);
             final int toPosition = parent.getChildAdapterPosition(to);
@@ -689,6 +698,9 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void onDrawOver(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent || radius <= 0.0f || ownCorners) return;
         updateBackgroundColor();
+        // [CUSTOM-HOOK-START: skip opaque corner mask over translucent glass cards]
+        if (Color.alpha(backgroundPaint.getColor()) < 0xFF) return;
+        // [CUSTOM-HOOK-END]
         ensureBitmaps();
         final int saveCount = clipOutContentAboveTops(canvas);
         collectingCornerVertices = drawBackground && drawingMode == RecyclerListView.SectionsDrawingMode.DRAW_VERTICES;

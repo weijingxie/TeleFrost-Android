@@ -99,7 +99,7 @@ class ConfigRepository(
         private const val DATASTORE_NAME = "telefrost_config"
         internal val KEY_SKIN_CONFIG_JSON = stringPreferencesKey("skin_config_json")
         internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
-        internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v1_applied")
+        internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v2_applied")
 
         fun create(context: Context): ConfigRepository {
             val appContext = context.applicationContext

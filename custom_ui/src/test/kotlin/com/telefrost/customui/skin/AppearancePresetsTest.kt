@@ -29,7 +29,10 @@ class AppearancePresetsTest {
         windowBackgroundWhiteGrayText = 13,
         windowBackgroundWhiteGrayText2 = 14,
         chatsMessage = 15,
-        actionBarDefaultIcon = 16
+        actionBarDefaultIcon = 16,
+        windowBackgroundWhiteGrayText3 = 17,
+        windowBackgroundWhiteGrayText4 = 18,
+        chatsDate = 19
     )
 
     @Test
@@ -124,26 +127,36 @@ class AppearancePresetsTest {
     }
 
     @Test
-    fun customDarkPortraitPreset_appliesTextFirstReadabilityAndDualWallpapers() {
+    fun customDarkPortraitPreset_appliesTextFirstReadabilityAndVisibleDualWallpapers() {
         val portrait = AppearancePresetPolicy.applyPreset(SkinConfig(), AppearancePreset.CUSTOM_DARK_PORTRAIT)
         assertEquals(AppearancePreset.CUSTOM_DARK_PORTRAIT, portrait.appearancePreset)
         assertEquals(FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI, portrait.wallpaper.globalUri)
         assertEquals(FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI, portrait.wallpaper.chatOverrideUri)
-        assertEquals(0.58f, portrait.wallpaper.darkModeDimming, 0.001f)
-        assertEquals(0.52f, portrait.wallpaper.chatDarkModeDimming, 0.001f)
-        assertEquals(0.72f, portrait.glass.surfaceAlpha, 0.001f)
-        assertEquals(10, portrait.glass.cardBlurRadiusDp)
+        assertEquals(0.30f, portrait.wallpaper.darkModeDimming, 0.001f)
+        assertEquals(0.30f, portrait.wallpaper.chatDarkModeDimming, 0.001f)
+        assertEquals(0.48f, portrait.glass.surfaceAlpha, 0.001f)
+        assertEquals(0, portrait.glass.cardBlurRadiusDp)
         assertTrue(AppearancePresetPolicy.prefersDarkTheme(portrait.appearancePreset))
 
         // Dimming must NOT be attenuated on dark portrait backgrounds so bright shirts never bleed through text
         val profile = ContrastGuard.computeBackdropProfile(portrait, wallpaperLuminance = 0.20f, isDarkTheme = true, sdkInt = 37)
-        assertEquals(0.58f, profile.effectiveDarkDimming, 0.001f)
+        assertEquals(0.30f, profile.effectiveDarkDimming, 0.001f)
 
         val palette = FrostThemePalette.build(portrait, wallpaperLuminance = 0.20f, isDarkTheme = true, sdkInt = 37, keys = testKeys)
         assertTrue(palette.active)
+        assertTrue(palette.isPortraitTextFirst)
+
+        // Anti-stacking translucency: windowBgWhite stays clearly visible (~38%) while gray canvas stays airy (~14%)
         val windowBg = palette.resolveOverride(testKeys.windowBackgroundWhite, 0xFF1C2733.toInt())!!
+        val grayBg = palette.resolveOverride(testKeys.windowBackgroundGray, 0xFF151E27.toInt())!!
         val windowAlpha = (windowBg ushr 24) and 0xFF
-        // Text-first list/settings surface opacity >= 60% (153/255) to protect white/gray typography over white shirts
-        assertTrue("Expected high-contrast windowAlpha ($windowAlpha) >= 153", windowAlpha >= 153)
+        val grayAlpha = (grayBg ushr 24) and 0xFF
+        assertTrue("Expected visible translucent windowAlpha ($windowAlpha) in 70..135", windowAlpha in 70..135)
+        assertTrue("Expected airy Settings backdrop grayAlpha ($grayAlpha) in 20..65", grayAlpha in 20..65)
+
+        // Text-first protection: enforces pure crisp white titles & bright frost silver subtitles/dates
+        assertEquals(0xFFFFFFFF.toInt(), palette.resolveOverride(testKeys.chatsName, 0xFFE0E0E0.toInt()))
+        assertEquals(0xFFE2ECF8.toInt(), palette.resolveOverride(testKeys.chatsMessage, 0xFF7D8B99.toInt()))
+        assertEquals(0xFFE2ECF8.toInt(), palette.resolveOverride(testKeys.chatsDate, 0xFF7D8B99.toInt()))
     }
 }

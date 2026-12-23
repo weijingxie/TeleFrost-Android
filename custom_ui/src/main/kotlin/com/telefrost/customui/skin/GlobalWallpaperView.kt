@@ -80,10 +80,11 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
         wallpaperLayer.setBitmap(targetBitmap)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (useRealtime && skin.glass.cardBlurRadiusDp > 0) {
+            if (useRealtime && skin.glass.cardBlurRadiusDp >= 4) {
                 // Soft ambient backdrop blur scaled directly from the user's Blur Radius slider.
-                val pxRadius = (skin.glass.cardBlurRadiusDp * resources.displayMetrics.density * 0.65f)
-                    .coerceIn(1f, 48f)
+                // Values 0..3dp stay crisp so portrait wallpapers keep sharp recognizable details.
+                val pxRadius = (skin.glass.cardBlurRadiusDp * resources.displayMetrics.density * 0.55f)
+                    .coerceIn(2f, 44f)
                 wallpaperLayer.setRenderEffect(
                     RenderEffect.createBlurEffect(pxRadius, pxRadius, Shader.TileMode.CLAMP)
                 )
@@ -208,23 +209,26 @@ class GlobalWallpaperChatDrawable(
                 val h = b.height()
                 if (h != lastGradientHeight) {
                     lastGradientHeight = h
-                    // Tames bright stage LED / sky highlights behind chat ActionBar & composer while keeping center crisp.
+                    // Gently tames bright stage LED / sky highlights behind chat ActionBar & composer while keeping portrait crisp.
                     edgeGradientPaint.shader = LinearGradient(
                         0f, 0f, 0f, h.toFloat(),
                         intArrayOf(
-                            Color.parseColor("#B8070D17"),
-                            Color.parseColor("#4D070D17"),
+                            Color.parseColor("#8C070D17"),
+                            Color.parseColor("#2E070D17"),
                             Color.TRANSPARENT,
                             Color.TRANSPARENT,
-                            Color.parseColor("#66070D17")
+                            Color.parseColor("#4D070D17")
                         ),
-                        floatArrayOf(0f, 0.16f, 0.30f, 0.86f, 1f),
+                        floatArrayOf(0f, 0.14f, 0.25f, 0.88f, 1f),
                         Shader.TileMode.CLAMP
                     )
                 }
                 canvas.drawRect(0f, 0f, b.width().toFloat(), h.toFloat(), edgeGradientPaint)
             }
             canvas.restore()
+        } else {
+            // Brief dark base while async bitmap decode completes (preventing list ghosting on open).
+            canvas.drawColor(Color.parseColor("#0A111D"))
         }
     }
 

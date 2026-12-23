@@ -2,6 +2,7 @@ package com.telefrost.customui.skin
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import com.telefrost.customui.config.SkinConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +86,10 @@ class WallpaperCacheManager(
                 isDarkTheme = isDarkTheme
             )
             _state.value = nextState
+            Log.i(
+                "TeleFrostWallpaper",
+                "Cache ready global=${original.width}x${original.height} chat=${chatOverride?.let { "${it.width}x${it.height}" } ?: "none"} lum=${"%.3f".format(luminance)} dark=$isDarkTheme"
+            )
             onUpdated?.invoke(nextState)
         }
     }

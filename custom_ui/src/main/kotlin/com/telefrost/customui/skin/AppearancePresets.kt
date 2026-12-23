@@ -24,8 +24,8 @@ object AppearancePresetPolicy {
     val ALL_PRESETS: List<AppearancePresetMeta> = listOf(
         AppearancePresetMeta(
             preset = AppearancePreset.CUSTOM_DARK_PORTRAIT,
-            titleZh = "专属暗夜人像（强护眼文字优先）",
-            subtitleZh = "图 1 全局/设置页（58% 压暗 + 柔虚化）· 图 2 聊天专属（52% 压暗 + 顶部渐暗）",
+            titleZh = "专属暗夜人像（文字优先 · 高清通透）",
+            subtitleZh = "图 1 全局/设置页（30% 压暗 · 高清人像）· 图 2 聊天专属（30% 压暗 + 顶部渐暗）",
             prefersDarkTheme = true
         ),
         AppearancePresetMeta(
@@ -67,18 +67,18 @@ object AppearancePresetPolicy {
                 wallpaper = current.wallpaper.copy(
                     globalUri = FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI,
                     chatOverrideUri = FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI,
-                    darkModeDimming = 0.58f,
-                    chatDarkModeDimming = 0.52f,
-                    scrimAlpha = 0.24f,
+                    darkModeDimming = 0.30f,
+                    chatDarkModeDimming = 0.30f,
+                    scrimAlpha = 0.08f,
                     autoContrastText = true
                 ),
                 glass = current.glass.copy(
                     enabled = true,
-                    cardBlurRadiusDp = 10,
-                    navBlurRadiusDp = 22,
-                    surfaceAlpha = 0.72f,
+                    cardBlurRadiusDp = 0,
+                    navBlurRadiusDp = 20,
+                    surfaceAlpha = 0.48f,
                     borderHighlightEnabled = true,
-                    borderHighlightAlpha = 0.26f
+                    borderHighlightAlpha = 0.28f
                 )
             )
             AppearancePreset.DEEP_FROST -> current.copy(

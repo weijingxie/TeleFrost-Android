@@ -3621,7 +3621,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     int getSectionsBackgroundColorForDecoration() {
-        return ColorUtils.setAlphaComponent(Theme.getColor(bitmapSectionsBackgroundColorKey, resourcesProvider), 0xFF);
+        final int c = Theme.getColor(bitmapSectionsBackgroundColorKey, resourcesProvider);
+        // [CUSTOM-HOOK-START: preserve translucent section canvas alpha in frosted glass mode]
+        if (org.telegram.messenger.CustomHookBridge.getThemeHook().isGlassModeEnabled()) {
+            return c;
+        }
+        // [CUSTOM-HOOK-END]
+        return ColorUtils.setAlphaComponent(c, 0xFF);
     }
 
     @Override

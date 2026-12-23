@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.telefrost.customui.config.AppearancePreset
@@ -34,7 +35,10 @@ internal data class ThemeKeyIds(
     val windowBackgroundWhiteGrayText: Int,
     val windowBackgroundWhiteGrayText2: Int,
     val chatsMessage: Int,
-    val actionBarDefaultIcon: Int
+    val actionBarDefaultIcon: Int,
+    val windowBackgroundWhiteGrayText3: Int = -1,
+    val windowBackgroundWhiteGrayText4: Int = -1,
+    val chatsDate: Int = -1
 ) {
     companion object {
         fun fromTelegramTheme(): ThemeKeyIds = ThemeKeyIds(
@@ -53,7 +57,10 @@ internal data class ThemeKeyIds(
             windowBackgroundWhiteGrayText = Theme.key_windowBackgroundWhiteGrayText,
             windowBackgroundWhiteGrayText2 = Theme.key_windowBackgroundWhiteGrayText2,
             chatsMessage = Theme.key_chats_message,
-            actionBarDefaultIcon = Theme.key_actionBarDefaultIcon
+            actionBarDefaultIcon = Theme.key_actionBarDefaultIcon,
+            windowBackgroundWhiteGrayText3 = Theme.key_windowBackgroundWhiteGrayText3,
+            windowBackgroundWhiteGrayText4 = Theme.key_windowBackgroundWhiteGrayText4,
+            chatsDate = Theme.key_chats_date
         )
     }
 }
@@ -65,6 +72,7 @@ internal data class ThemeKeyIds(
 internal data class FrostThemePalette(
     val active: Boolean,
     val isPureBlackAmoled: Boolean,
+    val isPortraitTextFirst: Boolean = false,
     val profile: BackdropReadabilityProfile,
     val keys: ThemeKeyIds,
     val autoContrastText: Boolean,
@@ -79,6 +87,7 @@ internal data class FrostThemePalette(
     fun resolveOverride(colorKey: Int, originalColor: Int): Int? {
         if (!active) return null
 
+        val alphaMask = originalColor and 0xFF000000.toInt()
         return when (colorKey) {
             keys.windowBackgroundWhite -> windowBgWhite
             keys.windowBackgroundGray -> windowBgGray
@@ -90,10 +99,14 @@ internal data class FrostThemePalette(
             keys.actionBarDefaultSubmenuBackground -> modalBg
             keys.dialogBackgroundGray -> modalGrayBg
 
-            // Auto-contrast readability protection for primary text/titles
+            // High-contrast readability protection for primary text/titles
             keys.windowBackgroundWhiteBlackText,
             keys.chatsName,
             keys.actionBarDefaultTitle -> {
+                if (isPortraitTextFirst && autoContrastText) {
+                    val crispWhite = 0x00FFFFFF or alphaMask
+                    return if (crispWhite == originalColor) null else crispWhite
+                }
                 val adjusted = ContrastGuard.ensureReadableTextColor(
                     originalColor = originalColor,
                     backdropLuminance = if (isPureBlackAmoled) 0f else profile.backdropLuminance,
@@ -104,11 +117,19 @@ internal data class FrostThemePalette(
                 if (adjusted == originalColor) null else adjusted
             }
 
-            // Auto-contrast readability protection for secondary subtitles/icons
+            // High-contrast readability protection for secondary subtitles/dates/icons
             keys.windowBackgroundWhiteGrayText,
             keys.windowBackgroundWhiteGrayText2,
+            keys.windowBackgroundWhiteGrayText3,
+            keys.windowBackgroundWhiteGrayText4,
             keys.chatsMessage,
+            keys.chatsDate,
             keys.actionBarDefaultIcon -> {
+                if (colorKey < 0) return null
+                if (isPortraitTextFirst && autoContrastText) {
+                    val crispSilver = 0x00E2ECF8 or alphaMask
+                    return if (crispSilver == originalColor) null else crispSilver
+                }
                 val adjusted = ContrastGuard.ensureReadableTextColor(
                     originalColor = originalColor,
                     backdropLuminance = if (isPureBlackAmoled) 0f else profile.backdropLuminance,
@@ -165,36 +186,38 @@ internal data class FrostThemePalette(
             }
             val sa = profile.effectiveSurfaceAlpha
 
-            // Layered alpha hierarchy:
-            // - CUSTOM_DARK_PORTRAIT enforces text-first readability over bright white shirts / stage highlights.
-            // - DEEP_FROST / LIGHT_FROST keep lighter airy translucency over abstract wallpapers.
+            // Layered alpha hierarchy calibrated to prevent multi-container darkening:
+            // - CUSTOM_DARK_PORTRAIT balances clear HD portrait visibility (~38-55% transmittance)
+            //   with WCAG AA+ contrast for pure white (#FFFFFF) & bright frost silver (#E2ECF8) text.
+            // - DEEP_FROST / LIGHT_FROST keep airy translucency over abstract wallpapers.
             val windowAlpha = when {
-                isPortraitTextFirst -> (sa * 0.90f).coerceIn(0.56f, 0.84f)
+                isPortraitTextFirst -> (sa * 0.80f).coerceIn(0.28f, 0.52f)
                 isDarkTheme -> (sa * 0.62f).coerceIn(0.16f, 0.64f)
                 else -> (sa * 0.72f).coerceIn(0.24f, 0.68f)
             }
             val grayAlpha = when {
-                isPortraitTextFirst -> (sa * 0.66f).coerceIn(0.38f, 0.66f)
+                isPortraitTextFirst -> (sa * 0.30f).coerceIn(0.08f, 0.24f)
                 isDarkTheme -> (sa * 0.30f).coerceIn(0.10f, 0.34f)
                 else -> (sa * 0.36f).coerceIn(0.12f, 0.38f)
             }
             val headerAlpha = when {
-                isPortraitTextFirst -> (sa * 0.96f + 0.08f).coerceIn(0.68f, 0.90f)
+                isPortraitTextFirst -> (sa + 0.08f).coerceIn(0.44f, 0.72f)
                 isDarkTheme -> (sa * 0.84f + 0.04f).coerceIn(0.32f, 0.74f)
                 else -> (sa * 0.90f + 0.04f).coerceIn(0.42f, 0.78f)
             }
             val composeAlpha = if (isPortraitTextFirst) {
-                (sa + 0.14f).coerceIn(0.76f, 0.92f)
+                (sa + 0.24f).coerceIn(0.62f, 0.86f)
             } else {
                 (sa * 0.92f + 0.06f).coerceIn(0.42f, 0.82f)
             }
-            val modalAlpha = (sa + 0.30f).coerceIn(0.84f, 0.95f)
+            val modalAlpha = (sa + 0.38f).coerceIn(0.84f, 0.95f)
             val modalGrayAlpha = (modalAlpha - 0.06f).coerceIn(0.76f, 0.90f)
-            val pinnedAlpha = if (isPortraitTextFirst) 0.24f else if (isDarkTheme) 0.16f else 0.18f
+            val pinnedAlpha = if (isPortraitTextFirst) 0.16f else if (isDarkTheme) 0.16f else 0.18f
 
             return FrostThemePalette(
                 active = active,
                 isPureBlackAmoled = false,
+                isPortraitTextFirst = isPortraitTextFirst,
                 profile = profile,
                 keys = keys,
                 autoContrastText = skin.wallpaper.autoContrastText,
@@ -259,16 +282,23 @@ class FrostThemeInterceptor(
 
     fun onSkinConfigUpdated(skin: SkinConfig, triggerNativeRefresh: Boolean = true) {
         val densityChanged = currentSkin.layout.listDensity != skin.layout.listDensity
+        val presetOrUriChanged = currentSkin.appearancePreset != skin.appearancePreset ||
+            currentSkin.wallpaper.globalUri != skin.wallpaper.globalUri ||
+            currentSkin.wallpaper.chatOverrideUri != skin.wallpaper.chatOverrideUri
         currentSkin = skin
         if (skin.appearancePreset != AppearancePreset.PURE_BLACK_AMOLED) {
             wallpaperCache.ensureLoaded(skin, currentDarkTheme) { loaded ->
                 if (cachedKeys != null) {
-                    recomputePalette(loaded, triggerNativeRefresh = true)
+                    recomputePalette(loaded, triggerNativeRefresh = true, forceRefresh = true)
                 }
             }
         }
         if (cachedKeys != null) {
-            recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = triggerNativeRefresh)
+            recomputePalette(
+                wallpaperCache.currentState(),
+                triggerNativeRefresh = triggerNativeRefresh,
+                forceRefresh = presetOrUriChanged
+            )
         }
         if (densityChanged && triggerNativeRefresh) {
             mainHandler.post {
@@ -344,10 +374,10 @@ class FrostThemeInterceptor(
 
         if (currentSkin.appearancePreset != AppearancePreset.PURE_BLACK_AMOLED) {
             wallpaperCache.ensureLoaded(currentSkin, isDark) { loaded ->
-                recomputePalette(loaded, triggerNativeRefresh = true)
+                recomputePalette(loaded, triggerNativeRefresh = true, forceRefresh = true)
             }
         }
-        recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = false)
+        recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = true, forceRefresh = true)
         syncWallpaperView()
         if (currentSkin.appearancePreset == AppearancePreset.CUSTOM_DARK_PORTRAIT && !isDark) {
             requestDayNightTheme(wantDark = true)
@@ -386,11 +416,16 @@ class FrostThemeInterceptor(
         }
 
         val state = wallpaperCache.currentState()
-        val hasBitmap = state.chatOverrideBitmap != null ||
-            state.originalBitmap != null ||
-            state.blurredBitmap != null
-        if (!hasBitmap) return null
+        val missingChatBitmap = !currentSkin.wallpaper.chatOverrideUri.isNullOrBlank() && state.chatOverrideBitmap == null
+        val missingGlobalBitmap = state.originalBitmap == null && state.blurredBitmap == null
+        if (missingChatBitmap || missingGlobalBitmap) {
+            wallpaperCache.ensureLoaded(currentSkin, currentDarkTheme) { loaded ->
+                recomputePalette(loaded, triggerNativeRefresh = true, forceRefresh = true)
+            }
+        }
 
+        // Always return the dynamic drawable immediately even while async bitmap decode finishes;
+        // once WallpaperCacheManager emits, didSetNewWallpapper invalidates ChatActivity immediately.
         cachedChatDrawable?.let { return it }
         return createChatDrawable().also { cachedChatDrawable = it }
     }
@@ -431,7 +466,8 @@ class FrostThemeInterceptor(
 
     private fun recomputePalette(
         wallpaperState: LoadedWallpaperState,
-        triggerNativeRefresh: Boolean
+        triggerNativeRefresh: Boolean,
+        forceRefresh: Boolean = false
     ) {
         val nextPalette = FrostThemePalette.build(
             skin = currentSkin,
@@ -442,15 +478,32 @@ class FrostThemeInterceptor(
         )
         val changed = nextPalette != activePalette
         activePalette = nextPalette
-        cachedChatDrawable = if (nextPalette.active && !nextPalette.isPureBlackAmoled) createChatDrawable() else null
+        val nextChatDrawable = if (nextPalette.active && !nextPalette.isPureBlackAmoled) {
+            cachedChatDrawable ?: createChatDrawable()
+        } else {
+            null
+        }
+        cachedChatDrawable = nextChatDrawable
+
+        if (changed || forceRefresh) {
+            Log.i(
+                "TeleFrostWallpaper",
+                "Palette preset=${currentSkin.appearancePreset} dark=$currentDarkTheme dim=${"%.2f".format(nextPalette.profile.effectiveDarkDimming)} winA=${(nextPalette.windowBgWhite ushr 24) and 0xFF} grayA=${(nextPalette.windowBgGray ushr 24) and 0xFF} blurDp=${currentSkin.glass.cardBlurRadiusDp}"
+            )
+        }
 
         mainHandler.post {
             syncWallpaperView()
-            if (triggerNativeRefresh && changed) {
+            nextChatDrawable?.invalidateSelf()
+            if (triggerNativeRefresh && (changed || forceRefresh)) {
                 try {
                     NotificationCenter.getGlobalInstance().postNotificationName(
                         NotificationCenter.didSetNewTheme,
-                        currentDarkTheme
+                        currentDarkTheme,
+                        true
+                    )
+                    NotificationCenter.getGlobalInstance().postNotificationName(
+                        NotificationCenter.didSetNewWallpapper
                     )
                 } catch (_: Throwable) {
                 }
