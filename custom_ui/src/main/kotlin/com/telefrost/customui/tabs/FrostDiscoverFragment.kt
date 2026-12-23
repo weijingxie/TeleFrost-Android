@@ -67,6 +67,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.CustomHookBridge
 import org.telegram.messenger.FileLoader
+import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.SendMessagesHelper
 import org.telegram.messenger.UserConfig
@@ -334,7 +335,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                 archived = repo.archivedLinks()
                             }) { Text("归档提取结果") }
                         }
-                        val links = (clipboardLinks + saved.flatMap { FeedLinks.inText(it.feedText()) } +
+                        val links = (clipboardLinks + saved.flatMap(FeedLinks::inMessage) +
                             archived.flatMap { FeedLinks.inText(it) }).distinctBy { it.url }
                         links.groupBy { it.provider }.forEach { (provider, group) ->
                             item { Text(provider, style = MaterialTheme.typography.titleSmall) }

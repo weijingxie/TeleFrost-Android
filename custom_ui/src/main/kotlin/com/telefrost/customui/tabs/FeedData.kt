@@ -107,6 +107,14 @@ internal object FeedLinks {
             ResourceLink(url, provider, code.find(tail)?.groupValues?.get(1))
         }.distinctBy { it.url }
     }
+
+    fun inMessage(message: MessageObject): List<ResourceLink> {
+        val text = message.feedText()
+        val extra = message.messageOwner.entities.orEmpty()
+            .filterIsInstance<TLRPC.TL_messageEntityTextUrl>().mapNotNull { it.url }
+        val page = MessageObject.getMedia(message)?.webpage?.url
+        return inText((listOf(text) + extra + listOfNotNull(page)).joinToString("\n"))
+    }
 }
 
 internal fun MessageObject.feedText(): String = caption?.toString()?.takeIf { it.isNotBlank() }
@@ -118,7 +126,7 @@ internal fun MessageObject.storageKind(): SavedKind? = when {
     document != null && (FileLoader.getDocumentFileName(document).endsWith(".apk", ignoreCase = true) ||
             document.mime_type == "application/vnd.android.package-archive") -> SavedKind.APK
     document != null -> SavedKind.DOCUMENT
-    FeedLinks.inText(feedText()).isNotEmpty() -> SavedKind.LINK
+    FeedLinks.inMessage(this).isNotEmpty() -> SavedKind.LINK
     else -> null
 }
 
