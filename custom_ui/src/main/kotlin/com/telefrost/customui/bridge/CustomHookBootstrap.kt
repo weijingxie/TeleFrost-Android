@@ -1,11 +1,14 @@
 package com.telefrost.customui.bridge
 
 import android.app.Application
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ConfigRepository
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
 import com.telefrost.customui.nav.FrostDialogsFilterController
 import com.telefrost.customui.nav.FrostNavigationController
+import com.telefrost.customui.skin.AppearancePresetPolicy
+import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostThemeInterceptor
 import com.telefrost.customui.skin.SkinDebugReceiver
 import com.telefrost.customui.skin.WallpaperCacheManager
@@ -85,6 +88,14 @@ object CustomHookBootstrap {
 
         var firstSkinEmission = true
         scope.launch {
+            if (FrostDefaultWallpaper.hasBundledPortraitWallpapers(application.applicationContext)) {
+                val applied = repo.ensureBundledPortraitPresetApplied { cur ->
+                    AppearancePresetPolicy.applyPreset(cur, AppearancePreset.CUSTOM_DARK_PORTRAIT)
+                }
+                if (applied) {
+                    interceptor.requestDayNightTheme(wantDark = true)
+                }
+            }
             repo.skinConfigFlow.collect { config ->
                 _skinConfig.value = config
                 interceptor.onSkinConfigUpdated(

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -74,10 +75,31 @@ class ConfigRepository(
         }
     }
 
+    /**
+     * One-time activation of bundled personal portrait preset when running a private build
+     * carrying both private portrait wallpapers. Never overwrites subsequent user customizations.
+     */
+    suspend fun ensureBundledPortraitPresetApplied(
+        applyTransform: (SkinConfig) -> SkinConfig
+    ): Boolean {
+        var applied = false
+        dataStore.edit { prefs ->
+            if (prefs[KEY_BUNDLED_PORTRAIT_APPLIED] != true) {
+                val current = ConfigJson.decodeSkinConfigOrDefault(prefs[KEY_SKIN_CONFIG_JSON])
+                val updated = applyTransform(current).sanitized()
+                prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(updated)
+                prefs[KEY_BUNDLED_PORTRAIT_APPLIED] = true
+                applied = true
+            }
+        }
+        return applied
+    }
+
     companion object {
         private const val DATASTORE_NAME = "telefrost_config"
         internal val KEY_SKIN_CONFIG_JSON = stringPreferencesKey("skin_config_json")
         internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
+        internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v1_applied")
 
         fun create(context: Context): ConfigRepository {
             val appContext = context.applicationContext

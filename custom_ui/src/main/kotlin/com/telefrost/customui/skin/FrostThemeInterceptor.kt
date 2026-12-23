@@ -157,29 +157,40 @@ internal data class FrostThemePalette(
             }
 
             val active = profile.effectiveTier != PerformanceTier.TIER_SOLID
-            val base = if (isDarkTheme) 0xFF0F1B2B.toInt() else profile.surfaceBaseColor
+            val isPortraitTextFirst = isDarkTheme && skin.appearancePreset == AppearancePreset.CUSTOM_DARK_PORTRAIT
+            val base = when {
+                isPortraitTextFirst -> 0xFF0A111D.toInt()
+                isDarkTheme -> 0xFF0F1B2B.toInt()
+                else -> profile.surfaceBaseColor
+            }
             val sa = profile.effectiveSurfaceAlpha
 
-            // Layered alpha hierarchy: dark glass stays genuinely translucent so wallpaper glows through cleanly.
-            val windowAlpha = if (isDarkTheme) {
-                (sa * 0.62f).coerceIn(0.16f, 0.64f)
-            } else {
-                (sa * 0.72f).coerceIn(0.24f, 0.68f)
+            // Layered alpha hierarchy:
+            // - CUSTOM_DARK_PORTRAIT enforces text-first readability over bright white shirts / stage highlights.
+            // - DEEP_FROST / LIGHT_FROST keep lighter airy translucency over abstract wallpapers.
+            val windowAlpha = when {
+                isPortraitTextFirst -> (sa * 0.90f).coerceIn(0.56f, 0.84f)
+                isDarkTheme -> (sa * 0.62f).coerceIn(0.16f, 0.64f)
+                else -> (sa * 0.72f).coerceIn(0.24f, 0.68f)
             }
-            val grayAlpha = if (isDarkTheme) {
-                (sa * 0.30f).coerceIn(0.10f, 0.34f)
-            } else {
-                (sa * 0.36f).coerceIn(0.12f, 0.38f)
+            val grayAlpha = when {
+                isPortraitTextFirst -> (sa * 0.66f).coerceIn(0.38f, 0.66f)
+                isDarkTheme -> (sa * 0.30f).coerceIn(0.10f, 0.34f)
+                else -> (sa * 0.36f).coerceIn(0.12f, 0.38f)
             }
-            val headerAlpha = if (isDarkTheme) {
-                (sa * 0.84f + 0.04f).coerceIn(0.32f, 0.74f)
-            } else {
-                (sa * 0.90f + 0.04f).coerceIn(0.42f, 0.78f)
+            val headerAlpha = when {
+                isPortraitTextFirst -> (sa * 0.96f + 0.08f).coerceIn(0.68f, 0.90f)
+                isDarkTheme -> (sa * 0.84f + 0.04f).coerceIn(0.32f, 0.74f)
+                else -> (sa * 0.90f + 0.04f).coerceIn(0.42f, 0.78f)
             }
-            val composeAlpha = (sa * 0.92f + 0.06f).coerceIn(0.42f, 0.82f)
-            val modalAlpha = (sa + 0.30f).coerceIn(0.84f, 0.94f)
+            val composeAlpha = if (isPortraitTextFirst) {
+                (sa + 0.14f).coerceIn(0.76f, 0.92f)
+            } else {
+                (sa * 0.92f + 0.06f).coerceIn(0.42f, 0.82f)
+            }
+            val modalAlpha = (sa + 0.30f).coerceIn(0.84f, 0.95f)
             val modalGrayAlpha = (modalAlpha - 0.06f).coerceIn(0.76f, 0.90f)
-            val pinnedAlpha = if (isDarkTheme) 0.16f else 0.18f
+            val pinnedAlpha = if (isPortraitTextFirst) 0.24f else if (isDarkTheme) 0.16f else 0.18f
 
             return FrostThemePalette(
                 active = active,
@@ -338,6 +349,9 @@ class FrostThemeInterceptor(
         }
         recomputePalette(wallpaperCache.currentState(), triggerNativeRefresh = false)
         syncWallpaperView()
+        if (currentSkin.appearancePreset == AppearancePreset.CUSTOM_DARK_PORTRAIT && !isDark) {
+            requestDayNightTheme(wantDark = true)
+        }
     }
 
     override fun onDayNightChanged(isDark: Boolean) {
@@ -391,10 +405,26 @@ class FrostThemeInterceptor(
                     else -> latest.originalBitmap ?: latest.blurredBitmap
                 }
             },
-            darkDimmingProvider = { ensurePalette().profile.effectiveDarkDimming },
+            darkDimmingProvider = {
+                val hasChatOverride = wallpaperCache.currentState().chatOverrideBitmap != null
+                if (hasChatOverride) {
+                    if (currentDarkTheme) currentSkin.wallpaper.chatDarkModeDimming.coerceIn(0f, 0.88f)
+                    else (currentSkin.wallpaper.chatDarkModeDimming * 0.35f).coerceIn(0f, 0.45f)
+                } else {
+                    ensurePalette().profile.effectiveDarkDimming
+                }
+            },
             scrimColorProvider = {
                 val p = ensurePalette().profile
-                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * 0.58f).coerceIn(0f, 0.55f))
+                val hasChatOverride = wallpaperCache.currentState().chatOverrideBitmap != null
+                val alphaFactor = if (hasChatOverride) 0.40f else 0.58f
+                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * alphaFactor).coerceIn(0f, 0.55f))
+            },
+            enableEdgeGradientProvider = {
+                currentDarkTheme && (
+                    wallpaperCache.currentState().chatOverrideBitmap != null ||
+                        currentSkin.appearancePreset == AppearancePreset.CUSTOM_DARK_PORTRAIT
+                )
             }
         )
     }

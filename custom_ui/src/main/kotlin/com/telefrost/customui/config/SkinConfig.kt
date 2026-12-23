@@ -11,6 +11,7 @@ enum class AppMode {
 
 @Serializable
 enum class AppearancePreset {
+    CUSTOM_DARK_PORTRAIT,
     DEEP_FROST,
     PURE_BLACK_AMOLED,
     LIGHT_FROST
@@ -54,11 +55,13 @@ data class WallpaperConfig(
     val globalUri: String? = "local://wallpapers/bg_main.webp",
     val chatOverrideUri: String? = null,
     val darkModeDimming: Float = 0.35f,
+    val chatDarkModeDimming: Float = 0.52f,
     val scrimAlpha: Float = 0.28f,
     val autoContrastText: Boolean = true
 ) {
     fun sanitized(): WallpaperConfig = copy(
         darkModeDimming = darkModeDimming.coerceIn(0f, 1f),
+        chatDarkModeDimming = chatDarkModeDimming.coerceIn(0f, 1f),
         scrimAlpha = scrimAlpha.coerceIn(0f, 1f)
     )
 }

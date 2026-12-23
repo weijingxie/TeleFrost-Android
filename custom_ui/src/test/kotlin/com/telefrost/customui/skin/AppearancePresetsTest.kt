@@ -122,4 +122,28 @@ class AppearancePresetsTest {
         val decoded = ConfigJson.decodeSkinConfigOrDefault(encoded)
         assertEquals(skin, decoded)
     }
+
+    @Test
+    fun customDarkPortraitPreset_appliesTextFirstReadabilityAndDualWallpapers() {
+        val portrait = AppearancePresetPolicy.applyPreset(SkinConfig(), AppearancePreset.CUSTOM_DARK_PORTRAIT)
+        assertEquals(AppearancePreset.CUSTOM_DARK_PORTRAIT, portrait.appearancePreset)
+        assertEquals(FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI, portrait.wallpaper.globalUri)
+        assertEquals(FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI, portrait.wallpaper.chatOverrideUri)
+        assertEquals(0.58f, portrait.wallpaper.darkModeDimming, 0.001f)
+        assertEquals(0.52f, portrait.wallpaper.chatDarkModeDimming, 0.001f)
+        assertEquals(0.72f, portrait.glass.surfaceAlpha, 0.001f)
+        assertEquals(10, portrait.glass.cardBlurRadiusDp)
+        assertTrue(AppearancePresetPolicy.prefersDarkTheme(portrait.appearancePreset))
+
+        // Dimming must NOT be attenuated on dark portrait backgrounds so bright shirts never bleed through text
+        val profile = ContrastGuard.computeBackdropProfile(portrait, wallpaperLuminance = 0.20f, isDarkTheme = true, sdkInt = 37)
+        assertEquals(0.58f, profile.effectiveDarkDimming, 0.001f)
+
+        val palette = FrostThemePalette.build(portrait, wallpaperLuminance = 0.20f, isDarkTheme = true, sdkInt = 37, keys = testKeys)
+        assertTrue(palette.active)
+        val windowBg = palette.resolveOverride(testKeys.windowBackgroundWhite, 0xFF1C2733.toInt())!!
+        val windowAlpha = (windowBg ushr 24) and 0xFF
+        // Text-first list/settings surface opacity >= 60% (153/255) to protect white/gray typography over white shirts
+        assertTrue("Expected high-contrast windowAlpha ($windowAlpha) >= 153", windowAlpha >= 153)
+    }
 }

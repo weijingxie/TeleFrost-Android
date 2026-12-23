@@ -92,44 +92,67 @@ class FrostAppearanceFragment : ComposeHostFragment() {
 
     override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResultFragment(requestCode, resultCode, data)
-        if (requestCode == REQ_PICK_WALLPAPER && resultCode == Activity.RESULT_OK) {
-            val uri = data?.data ?: return
-            val activity = getParentActivity() ?: return
-            FrostWallpaperCropDialog.show(
-                activity = activity,
-                sourceUri = uri,
-                scope = pickerScope
-            ) { savedFileUri ->
-                pickerScope.launch {
-                    CustomHookBootstrap.requireRepository().updateSkinConfig { current ->
-                        val nextPreset = if (current.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED) {
-                            AppearancePreset.DEEP_FROST
-                        } else {
-                            current.appearancePreset
-                        }
-                        current.copy(
-                            appearancePreset = nextPreset,
-                            performanceTier = if (current.performanceTier == PerformanceTier.TIER_SOLID) {
-                                PerformanceTier.TIER_REALTIME_GLASS
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        val activity = getParentActivity() ?: return
+
+        when (requestCode) {
+            REQ_PICK_GLOBAL_WALLPAPER -> {
+                FrostWallpaperCropDialog.show(
+                    activity = activity,
+                    sourceUri = uri,
+                    scope = pickerScope,
+                    titleText = "裁剪全局壁纸（列表 / 设置页）",
+                    filePrefix = "custom_global_"
+                ) { savedFileUri ->
+                    pickerScope.launch {
+                        CustomHookBootstrap.requireRepository().updateSkinConfig { current ->
+                            val nextPreset = if (current.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED) {
+                                AppearancePreset.CUSTOM_DARK_PORTRAIT
                             } else {
-                                current.performanceTier
-                            },
-                            glass = current.glass.copy(enabled = true),
-                            wallpaper = current.wallpaper.copy(globalUri = savedFileUri)
-                        )
+                                current.appearancePreset
+                            }
+                            current.copy(
+                                appearancePreset = nextPreset,
+                                performanceTier = if (current.performanceTier == PerformanceTier.TIER_SOLID) {
+                                    PerformanceTier.TIER_REALTIME_GLASS
+                                } else {
+                                    current.performanceTier
+                                },
+                                glass = current.glass.copy(enabled = true),
+                                wallpaper = current.wallpaper.copy(globalUri = savedFileUri)
+                            )
+                        }
+                    }
+                }
+            }
+            REQ_PICK_CHAT_WALLPAPER -> {
+                FrostWallpaperCropDialog.show(
+                    activity = activity,
+                    sourceUri = uri,
+                    scope = pickerScope,
+                    titleText = "裁剪聊天页专属壁纸",
+                    filePrefix = "custom_chat_"
+                ) { savedFileUri ->
+                    pickerScope.launch {
+                        CustomHookBootstrap.requireRepository().updateSkinConfig { current ->
+                            current.copy(
+                                wallpaper = current.wallpaper.copy(chatOverrideUri = savedFileUri)
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun launchGalleryPicker() {
+    private fun launchGalleryPicker(requestCode: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
         }
         runCatching {
-            startActivityForResult(intent, REQ_PICK_WALLPAPER)
+            startActivityForResult(intent, requestCode)
         }
     }
 
@@ -151,8 +174,11 @@ class FrostAppearanceFragment : ComposeHostFragment() {
         val cardPad = LayoutDensityPolicy.cardPaddingDp(skin.layout.listDensity).dp
         val itemGap = LayoutDensityPolicy.listSpacingDp(skin.layout.listDensity).dp
         val isPureBlack = skin.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED
-        val hasCustomPhoto = !skin.wallpaper.globalUri.isNullOrBlank() &&
-            skin.wallpaper.globalUri != FrostDefaultWallpaper.DEFAULT_URI
+        val hasBundledGlobal = skin.wallpaper.globalUri == FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI
+        val hasBundledChat = skin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI
+        val hasCustomGlobalPhoto = !skin.wallpaper.globalUri.isNullOrBlank() &&
+            skin.wallpaper.globalUri != FrostDefaultWallpaper.DEFAULT_URI && !hasBundledGlobal
+        val hasCustomChatPhoto = !skin.wallpaper.chatOverrideUri.isNullOrBlank() && !hasBundledChat
 
         LazyColumn(
             modifier = Modifier
@@ -334,32 +360,35 @@ class FrostAppearanceFragment : ComposeHostFragment() {
                     darkTheme = dark
                 ) {
                     Column(modifier = Modifier.padding(cardPad)) {
-                        SectionTitle(Icons.Rounded.Image, "全局自定义壁纸", accent, primaryText)
+                        SectionTitle(Icons.Rounded.Image, "全局壁纸（消息 / 发现 / 设置及全部二级页）", accent, primaryText)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (isPureBlack) "当前处于「纯黑极简」已隐藏壁纸；选图后将自动恢复磨砂模式"
-                            else if (hasCustomPhoto) "已启用相册自定义壁纸（可随时重新裁剪或还原默认极光）"
-                            else "当前使用内置「冰川极光」壁纸，支持相册选图并自由缩放裁剪",
+                            text = when {
+                                isPureBlack -> "当前处于「纯黑极简」已隐藏壁纸；选图后将自动恢复暗色磨砂"
+                                hasBundledGlobal -> "当前使用专属内置全局人像（图 1），文字第一优先防透字已调优"
+                                hasCustomGlobalPhoto -> "已启用相册自定义全局壁纸（可随时重新裁剪或还原）"
+                                else -> "当前使用默认「冰川极光」全局壁纸"
+                            },
                             fontSize = 12.sp,
                             color = secondaryText
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1.3f)
+                                    .weight(1.2f)
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(accent.copy(alpha = if (dark) 0.30f else 0.16f))
-                                    .clickable { launchGalleryPicker() }
-                                    .padding(vertical = 11.dp),
+                                    .clickable { launchGalleryPicker(REQ_PICK_GLOBAL_WALLPAPER) }
+                                    .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "相册选图并裁剪",
-                                    fontSize = 13.5.sp,
+                                    text = "相册换全局图",
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = primaryText
                                 )
@@ -374,13 +403,13 @@ class FrostAppearanceFragment : ComposeHostFragment() {
                                             CustomHookBootstrap.requireRepository().updateSkinConfig { cur ->
                                                 cur.copy(
                                                     wallpaper = cur.wallpaper.copy(
-                                                        globalUri = FrostDefaultWallpaper.DEFAULT_URI
+                                                        globalUri = FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI
                                                     )
                                                 )
                                             }
                                         }
                                     }
-                                    .padding(vertical = 11.dp),
+                                    .padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -388,24 +417,20 @@ class FrostAppearanceFragment : ComposeHostFragment() {
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = null,
                                     tint = secondaryText,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "恢复默认极光",
-                                    fontSize = 12.5.sp,
-                                    color = secondaryText
-                                )
+                                Text(text = "还原专属图 1", fontSize = 12.sp, color = secondaryText)
                             }
                         }
 
                         if (!isPureBlack) {
                             Spacer(modifier = Modifier.height(12.dp))
                             LabeledSlider(
-                                title = "壁纸压暗 / 遮罩强度",
+                                title = "全局壁纸压暗强度（防白衬衫透字）",
                                 valueLabel = "${(skin.wallpaper.darkModeDimming * 100).roundToInt()}%",
-                                value = skin.wallpaper.darkModeDimming.coerceIn(0f, 0.80f),
-                                valueRange = 0f..0.80f,
+                                value = skin.wallpaper.darkModeDimming.coerceIn(0f, 0.85f),
+                                valueRange = 0f..0.85f,
                                 accent = accent,
                                 primaryText = primaryText,
                                 secondaryText = secondaryText
@@ -415,9 +440,103 @@ class FrostAppearanceFragment : ComposeHostFragment() {
                                         cur.copy(
                                             wallpaper = cur.wallpaper.copy(
                                                 darkModeDimming = v,
-                                                scrimAlpha = (v * 0.72f).coerceIn(0.08f, 0.60f)
+                                                scrimAlpha = (v * 0.42f).coerceIn(0.10f, 0.45f)
                                             )
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3B. Chat-Only Dedicated Wallpaper + Independent Dimming Slider
+            item(key = "chat_wallpaper_section") {
+                FrostGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    hazeState = hazeState,
+                    darkTheme = dark
+                ) {
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        SectionTitle(Icons.Rounded.Image, "聊天窗口专属壁纸（仅应用在聊天页）", accent, primaryText)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = when {
+                                isPureBlack -> "纯黑极简模式下聊天背景保持纯黑"
+                                hasBundledChat -> "当前使用专属内置双人人像（图 2），保持人像清晰 + 顶部青色灯屏渐暗"
+                                hasCustomChatPhoto -> "已启用相册自定义聊天专属壁纸"
+                                else -> "当前与全局壁纸保持一致（可单独设置聊天页壁纸）"
+                            },
+                            fontSize = 12.sp,
+                            color = secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(accent.copy(alpha = if (dark) 0.30f else 0.16f))
+                                    .clickable { launchGalleryPicker(REQ_PICK_CHAT_WALLPAPER) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "相册换聊天图",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primaryText
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(if (dark) Color(0x1AFFFFFF) else Color(0x0E0F172A))
+                                    .clickable {
+                                        uiScope.launch {
+                                            CustomHookBootstrap.requireRepository().updateSkinConfig { cur ->
+                                                cur.copy(
+                                                    wallpaper = cur.wallpaper.copy(
+                                                        chatOverrideUri = FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = secondaryText,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "还原专属图 2", fontSize = 12.sp, color = secondaryText)
+                            }
+                        }
+
+                        if (!isPureBlack) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            LabeledSlider(
+                                title = "聊天壁纸独立压暗强度",
+                                valueLabel = "${(skin.wallpaper.chatDarkModeDimming * 100).roundToInt()}%",
+                                value = skin.wallpaper.chatDarkModeDimming.coerceIn(0f, 0.85f),
+                                valueRange = 0f..0.85f,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            ) { v ->
+                                uiScope.launch {
+                                    CustomHookBootstrap.requireRepository().updateSkinConfig { cur ->
+                                        cur.copy(wallpaper = cur.wallpaper.copy(chatDarkModeDimming = v))
                                     }
                                 }
                             }
@@ -612,7 +731,8 @@ class FrostAppearanceFragment : ComposeHostFragment() {
     }
 
     companion object {
-        private const val REQ_PICK_WALLPAPER = 9921
+        private const val REQ_PICK_GLOBAL_WALLPAPER = 9921
+        private const val REQ_PICK_CHAT_WALLPAPER = 9922
     }
 }
 

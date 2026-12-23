@@ -68,8 +68,8 @@ object ContrastGuard {
         val effectiveTier = resolveEffectiveTier(skin.performanceTier, skin.glass.enabled, sdkInt)
 
         val rawDimming = if (isDarkTheme) skin.wallpaper.darkModeDimming.coerceIn(0f, 1f) else 0f
-        // Avoid crushing already-dark wallpapers to near-black while keeping full dimming on bright wallpapers.
-        val baseDimming = if (isDarkTheme && safeWallLum < 0.28f) {
+        // For explicit portrait text-first preset, apply full dimming so bright highlights (e.g. white shirts) never bleed through text.
+        val baseDimming = if (isDarkTheme && skin.appearancePreset != com.telefrost.customui.config.AppearancePreset.CUSTOM_DARK_PORTRAIT && safeWallLum < 0.28f) {
             rawDimming * (0.35f + 0.65f * (safeWallLum / 0.28f))
         } else {
             rawDimming

@@ -51,6 +51,8 @@ object FrostWallpaperCropDialog {
         activity: Activity,
         sourceUri: Uri,
         scope: CoroutineScope,
+        titleText: String = "裁剪全局壁纸",
+        filePrefix: String = "custom_global_",
         onSavedUri: (String) -> Unit
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -76,7 +78,7 @@ object FrostWallpaperCropDialog {
         }
 
         val titleTv = TextView(activity).apply {
-            text = "裁剪全局壁纸"
+            text = titleText
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -142,7 +144,7 @@ object FrostWallpaperCropDialog {
             val cropped = cropView.renderCroppedBitmap(MAX_EXPORT_DIM)
             scope.launch {
                 val savedUri = withContext(Dispatchers.IO) {
-                    saveCroppedWallpaper(activity.applicationContext, cropped)
+                    saveCroppedWallpaper(activity.applicationContext, cropped, filePrefix)
                 }
                 withContext(Dispatchers.Main) {
                     saving = false
@@ -237,15 +239,15 @@ object FrostWallpaperCropDialog {
         }.getOrDefault(0f)
     }
 
-    private fun saveCroppedWallpaper(context: Context, bitmap: Bitmap?): String? {
+    private fun saveCroppedWallpaper(context: Context, bitmap: Bitmap?, filePrefix: String): String? {
         if (bitmap == null || bitmap.isRecycled) return null
         return runCatching {
             val dir = File(context.filesDir, "wallpapers").apply { mkdirs() }
-            // Prune superseded custom wallpapers to keep storage compact
+            // Prune superseded custom wallpapers of the same slot to keep storage compact
             dir.listFiles()?.forEach { old ->
-                if (old.name.startsWith("custom_global_")) old.delete()
+                if (old.name.startsWith(filePrefix)) old.delete()
             }
-            val outFile = File(dir, "custom_global_${System.currentTimeMillis()}.webp")
+            val outFile = File(dir, "${filePrefix}${System.currentTimeMillis()}.webp")
             FileOutputStream(outFile).use { fos ->
                 val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Bitmap.CompressFormat.WEBP_LOSSY

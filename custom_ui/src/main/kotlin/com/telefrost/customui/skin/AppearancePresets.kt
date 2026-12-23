@@ -13,8 +13,9 @@ data class AppearancePresetMeta(
 )
 
 /**
- * Pure-Kotlin preset transformations for TeleFrost v2's 3 Appearance Presets:
- * - DEEP_FROST (default flagship: translucent dark frosted glass + glowing underlying wallpaper)
+ * Pure-Kotlin preset transformations for TeleFrost v2 Appearance Presets:
+ * - CUSTOM_DARK_PORTRAIT (flagship personal dark skin: Image 1 global + Image 2 chat, text-first readability)
+ * - DEEP_FROST (translucent dark aurora frosted glass)
  * - PURE_BLACK_AMOLED (wallpaper off, true AMOLED pure black canvas)
  * - LIGHT_FROST (bright wallpaper + crisp white translucent glass)
  */
@@ -22,15 +23,21 @@ object AppearancePresetPolicy {
 
     val ALL_PRESETS: List<AppearancePresetMeta> = listOf(
         AppearancePresetMeta(
+            preset = AppearancePreset.CUSTOM_DARK_PORTRAIT,
+            titleZh = "专属暗夜人像（强护眼文字优先）",
+            subtitleZh = "图 1 全局/设置页（58% 压暗 + 柔虚化）· 图 2 聊天专属（52% 压暗 + 顶部渐暗）",
+            prefersDarkTheme = true
+        ),
+        AppearancePresetMeta(
             preset = AppearancePreset.DEEP_FROST,
             titleZh = "深邃毛玻璃",
-            subtitleZh = "默认主打 · 通透深色磨砂 + 1dp 高光边框",
+            subtitleZh = "通透深色磨砂卡片 + 1dp 高光边框",
             prefersDarkTheme = true
         ),
         AppearancePresetMeta(
             preset = AppearancePreset.PURE_BLACK_AMOLED,
             titleZh = "纯黑极简",
-            subtitleZh = "关闭全局壁纸 · 纯黑 AMOLED 省电专注",
+            subtitleZh = "关闭全局与聊天壁纸 · 纯黑 AMOLED 省电专注",
             prefersDarkTheme = true
         ),
         AppearancePresetMeta(
@@ -42,6 +49,7 @@ object AppearancePresetPolicy {
     )
 
     fun prefersDarkTheme(preset: AppearancePreset): Boolean = when (preset) {
+        AppearancePreset.CUSTOM_DARK_PORTRAIT,
         AppearancePreset.DEEP_FROST,
         AppearancePreset.PURE_BLACK_AMOLED -> true
         AppearancePreset.LIGHT_FROST -> false
@@ -51,6 +59,28 @@ object AppearancePresetPolicy {
         val preservedUri = current.wallpaper.globalUri?.takeIf { it.isNotBlank() }
             ?: FrostDefaultWallpaper.DEFAULT_URI
         return when (preset) {
+            AppearancePreset.CUSTOM_DARK_PORTRAIT -> current.copy(
+                id = "preset_custom_dark_portrait",
+                name = "专属暗夜人像",
+                appearancePreset = AppearancePreset.CUSTOM_DARK_PORTRAIT,
+                performanceTier = PerformanceTier.TIER_REALTIME_GLASS,
+                wallpaper = current.wallpaper.copy(
+                    globalUri = FrostDefaultWallpaper.BUNDLED_GLOBAL_PORTRAIT_URI,
+                    chatOverrideUri = FrostDefaultWallpaper.BUNDLED_CHAT_PORTRAIT_URI,
+                    darkModeDimming = 0.58f,
+                    chatDarkModeDimming = 0.52f,
+                    scrimAlpha = 0.24f,
+                    autoContrastText = true
+                ),
+                glass = current.glass.copy(
+                    enabled = true,
+                    cardBlurRadiusDp = 10,
+                    navBlurRadiusDp = 22,
+                    surfaceAlpha = 0.72f,
+                    borderHighlightEnabled = true,
+                    borderHighlightAlpha = 0.26f
+                )
+            )
             AppearancePreset.DEEP_FROST -> current.copy(
                 id = "preset_deep_frost",
                 name = "深邃毛玻璃",
@@ -58,15 +88,15 @@ object AppearancePresetPolicy {
                 performanceTier = PerformanceTier.TIER_REALTIME_GLASS,
                 wallpaper = current.wallpaper.copy(
                     globalUri = preservedUri,
-                    darkModeDimming = 0.24f,
-                    scrimAlpha = 0.20f,
+                    darkModeDimming = 0.28f,
+                    scrimAlpha = 0.22f,
                     autoContrastText = true
                 ),
                 glass = current.glass.copy(
                     enabled = true,
                     cardBlurRadiusDp = 16,
                     navBlurRadiusDp = 24,
-                    surfaceAlpha = 0.42f,
+                    surfaceAlpha = 0.44f,
                     borderHighlightEnabled = true,
                     borderHighlightAlpha = 0.30f
                 )

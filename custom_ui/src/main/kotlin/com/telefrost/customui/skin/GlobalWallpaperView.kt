@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -175,10 +176,13 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
 class GlobalWallpaperChatDrawable(
     private val bitmapProvider: () -> Bitmap?,
     private val darkDimmingProvider: () -> Float,
-    private val scrimColorProvider: () -> Int
+    private val scrimColorProvider: () -> Int,
+    private val enableEdgeGradientProvider: () -> Boolean = { false }
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val edgeGradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var lastGradientHeight: Int = -1
     private val srcRect = Rect()
     private val dstRect = RectF()
 
@@ -199,6 +203,26 @@ class GlobalWallpaperChatDrawable(
             val scrim = scrimColorProvider()
             if ((scrim ushr 24) > 0) {
                 canvas.drawColor(scrim)
+            }
+            if (enableEdgeGradientProvider()) {
+                val h = b.height()
+                if (h != lastGradientHeight) {
+                    lastGradientHeight = h
+                    // Tames bright stage LED / sky highlights behind chat ActionBar & composer while keeping center crisp.
+                    edgeGradientPaint.shader = LinearGradient(
+                        0f, 0f, 0f, h.toFloat(),
+                        intArrayOf(
+                            Color.parseColor("#B8070D17"),
+                            Color.parseColor("#4D070D17"),
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                            Color.parseColor("#66070D17")
+                        ),
+                        floatArrayOf(0f, 0.16f, 0.30f, 0.86f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, b.width().toFloat(), h.toFloat(), edgeGradientPaint)
             }
             canvas.restore()
         }
