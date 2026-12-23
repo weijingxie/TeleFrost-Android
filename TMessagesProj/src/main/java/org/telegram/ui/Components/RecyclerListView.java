@@ -3617,11 +3617,23 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     int getSectionColorForDecoration() {
-        return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        final int sectionColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        // [CUSTOM_HOOK: personal_settings_wallpaper]
+        if (org.telegram.messenger.CustomHookBridge.getThemeHook().showSettingsWallpaper()) {
+            return ColorUtils.setAlphaComponent(sectionColor, Math.min(Color.alpha(sectionColor), 0xB8));
+        }
+        // [/CUSTOM_HOOK]
+        return sectionColor;
     }
 
     int getSectionsBackgroundColorForDecoration() {
-        return ColorUtils.setAlphaComponent(Theme.getColor(bitmapSectionsBackgroundColorKey, resourcesProvider), 0xFF);
+        final int backgroundColor = Theme.getColor(bitmapSectionsBackgroundColorKey, resourcesProvider);
+        // [CUSTOM_HOOK: personal_settings_wallpaper]
+        if (org.telegram.messenger.CustomHookBridge.getThemeHook().showSettingsWallpaper()) {
+            return ColorUtils.setAlphaComponent(backgroundColor, Math.min(Color.alpha(backgroundColor), 0x70));
+        }
+        // [/CUSTOM_HOOK]
+        return ColorUtils.setAlphaComponent(backgroundColor, 0xFF);
     }
 
     @Override
