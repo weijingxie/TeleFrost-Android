@@ -169,7 +169,7 @@ class FrostMeFragment @JvmOverloads constructor(
                             color = primaryText
                         )
                         Text(
-                            text = "清霜电报 · 形态预设、磨砂档位与多账号管理",
+                            text = "TeleFrost · 形态预设、磨砂档位与多账号管理",
                             fontSize = 13.sp,
                             color = secondaryText
                         )

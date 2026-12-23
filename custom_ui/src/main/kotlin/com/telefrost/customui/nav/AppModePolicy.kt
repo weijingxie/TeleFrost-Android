@@ -10,10 +10,10 @@ enum class FrostTab(
     val labelZh: String,
     val subtitleZh: String
 ) {
-    CHATS(0, "消息", "私聊与核心群组"),
-    DISCOVER(1, "发现", "订阅频道精选"),
-    SPACE(2, "空间", "云盘收藏与百宝箱"),
-    ME(3, "我", "账号、形态与装扮中心");
+    CHATS(0, "消息", "所有会话"),
+    DISCOVER(1, "情报流", "订阅频道精选"),
+    SPACE(2, "联系人与发现", "联系人、群组与频道"),
+    ME(3, "设置", "账号与应用设置");
 
     companion object {
         const val COUNT: Int = 4
@@ -49,7 +49,7 @@ object AppModePolicy {
             filterTab1ChannelsAndBots = true,
             reduceExtraTransitions = false,
             displayNameZh = "全能 4-Tab 模式",
-            descriptionZh = "完整展示消息 / 发现 / 空间 / 我四标签，自动剥离主列表频道与机器人"
+            descriptionZh = "展示消息、情报流、联系人与发现和设置"
         )
 
         AppMode.MINIMALIST -> AppModeBehavior(
@@ -61,7 +61,7 @@ object AppModePolicy {
             filterTab1ChannelsAndBots = false,
             reduceExtraTransitions = true,
             displayNameZh = "极简克制模式",
-            descriptionZh = "收起底部栏并恢复左侧毛玻璃抽屉，自动放开频道与机器人显示，回归纯净聊天"
+            descriptionZh = "收起底部栏，使用侧边栏访问其他页面"
         )
 
         AppMode.READER -> AppModeBehavior(
@@ -73,7 +73,7 @@ object AppModePolicy {
             filterTab1ChannelsAndBots = true,
             reduceExtraTransitions = false,
             displayNameZh = "沉浸阅读模式",
-            descriptionZh = "启动直达「发现 / 频道」阅读流，同时保留完整 4-Tab 悬浮毛玻璃导航"
+            descriptionZh = "启动直达情报流，保留底部导航"
         )
     }
 }

@@ -119,7 +119,28 @@ public final class CustomHookBridge {
         }
     }
 
+    // [CUSTOM_HOOK: message_categories]
+    public interface CategoryActions {
+        void select(int category);
+        void openSaved();
+        void switchAccount(View anchor);
+    }
+    // [/CUSTOM_HOOK]
+
     public interface DialogsFilterDelegate {
+        // [CUSTOM_HOOK: message_categories]
+        default View createCategoryBar(Context context, int selected, CategoryActions actions) {
+            return null;
+        }
+
+        default void updateCategoryBar(View bar, int selected) {
+        }
+
+        default ArrayList<org.telegram.tgnet.TLRPC.Dialog> selectCategory(int account, int category,
+                ArrayList<org.telegram.tgnet.TLRPC.Dialog> dialogs) {
+            return dialogs;
+        }
+        // [/CUSTOM_HOOK]
         boolean shouldHideDialog(
                 int currentAccount,
                 long dialogId,

@@ -709,20 +709,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         ItemOptions o = ItemOptions.makeOptions(this, button);
         if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
             o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), () -> {
-                int freeAccounts = 0;
-                Integer availableAccount = null;
-                for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
-                    if (!UserConfig.getInstance(a).isClientActivated()) {
-                        freeAccounts++;
-                        if (availableAccount == null) {
-                            availableAccount = a;
-                        }
-                    }
-                }
-                if (!UserConfig.hasPremiumOnAccounts()) {
-                    freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
-                }
-                if (freeAccounts > 0 && availableAccount != null) {
+                // [CUSTOM_HOOK: local_account_slots]
+                int availableAccount = UserConfig.getAvailableAccountSlot();
+                // [/CUSTOM_HOOK]
+                if (availableAccount >= 0) {
                     presentFragment(new LoginActivity(availableAccount));
                 } else if (!UserConfig.hasPremiumOnAccounts()) {
                     showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
@@ -751,6 +741,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
 
+        // [CUSTOM_HOOK: account_switcher]
+        o.setMaxHeight(Math.min(AndroidUtilities.displaySize.y / 2, dp(460)));
+        // [/CUSTOM_HOOK]
         o.setBlur(true);
         o.translate(0, -dp(4));
         final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
@@ -1310,6 +1303,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     /* * */
 
     private class MainTabsActivityControllerImpl implements MainTabsActivityController {
+        // [CUSTOM_HOOK: account_switcher]
+        @Override
+        public void openAccountSelector(View anchor) {
+            MainTabsActivity.this.openAccountSelector(anchor);
+        }
+        // [/CUSTOM_HOOK]
+
         @Override
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);

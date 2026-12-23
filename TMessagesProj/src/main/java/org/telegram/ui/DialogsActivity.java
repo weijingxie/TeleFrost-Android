@@ -362,6 +362,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public class ViewPage extends FrameLayout {
+        // [CUSTOM_HOOK: message_categories]
+        private View categoryBar;
+        // [/CUSTOM_HOOK]
         public int pageAdditionalOffset;
         public DialogsRecyclerView listView;
         public RecyclerListViewScroller scroller;
@@ -2075,6 +2078,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             t -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
             additionalPadding -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
 
+            // [CUSTOM_HOOK: message_categories]
+            if (parentPage.categoryBar != null) {
+                boolean show = parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && !searching && !actionModeFullyShowed;
+                parentPage.categoryBar.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) {
+                    parentPage.categoryBar.setTranslationY(t + scrollYOffset);
+                    t += dp(42);
+                    additionalPadding += dp(42);
+                }
+            }
+            // [/CUSTOM_HOOK]
             final int b = calculateListViewPaddingBottom();
             if (t != topPadding || b != getPaddingBottom()) {
                 setTopGlowOffset(t);
@@ -2414,7 +2428,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 long dialogId = dialogCell.getDialogId();
                 if (actionBar.isActionModeShowed(null)) {
                     TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
-                    if (!allowMoving || dialog == null || !isDialogPinned(dialog) || DialogObject.isFolderDialogId(dialogId) || isPageUnreadOnly(parentPage)) {
+                    // [CUSTOM_HOOK: message_categories]
+                    if (!allowMoving || dialog == null || !isDialogPinned(dialog) || DialogObject.isFolderDialogId(dialogId)
+                            || isPageUnreadOnly(parentPage) || hasMessageCategory(parentPage.dialogsType)) {
+                    // [/CUSTOM_HOOK]
                         return 0;
                     }
                     movingView = (DialogCell) viewHolder.itemView;
@@ -2719,6 +2736,45 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         iBlur3FactoryBlur.setGlassEngine(glassEngine);
         iBlur3FactoryFade.setGlassEngine(glassEngine);
     }
+
+    // [CUSTOM_HOOK: message_categories]
+    private int messageCategory;
+
+    public boolean hasMessageCategory(int dialogsType) {
+        return hasMainTabs && messageCategory != 0 && dialogsType == DIALOGS_TYPE_DEFAULT && folderId == 0;
+    }
+
+    private View createMessageCategories(Context context) {
+        if (!hasMainTabs || onlySelect || folderId != 0 || communityId != 0 || initialDialogsType != DIALOGS_TYPE_DEFAULT) {
+            return null;
+        }
+        return org.telegram.messenger.CustomHookBridge.getDialogsFilter().createCategoryBar(context, messageCategory,
+                new org.telegram.messenger.CustomHookBridge.CategoryActions() {
+                    public void select(int category) {
+                        if (dialogsListFrozen || messageCategory == category) return;
+                        messageCategory = category;
+                        for (ViewPage page : viewPages) {
+                            if (page != null && page.categoryBar != null) {
+                                org.telegram.messenger.CustomHookBridge.getDialogsFilter().updateCategoryBar(page.categoryBar, category);
+                            }
+                            if (page != null && page.dialogsType == DIALOGS_TYPE_DEFAULT) {
+                                page.listView.stopScroll();
+                                page.dialogsAdapter.notifyDataSetChanged();
+                                page.layoutManager.scrollToPositionWithOffset(category == 0 && hasHiddenArchive() ? 1 : 0, 0);
+                            }
+                        }
+                    }
+                    public void openSaved() {
+                        Bundle args = new Bundle();
+                        args.putLong("user_id", getUserConfig().getClientUserId());
+                        presentFragment(new ChatActivity(args));
+                    }
+                    public void switchAccount(View anchor) {
+                        if (mainTabsActivityController != null) mainTabsActivityController.openAccountSelector(anchor);
+                    }
+                });
+    }
+    // [/CUSTOM_HOOK]
 
     private MainTabsActivityController mainTabsActivityController;
 
@@ -4128,7 +4184,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (hasStories && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
                         pTop -= dp(DialogStoriesCell.HEIGHT_IN_DP);
                     }
-                    boolean hasHiddenArchive = !fixScrollYAfterArchiveOpened && viewPage.dialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0 && getMessagesController().hasHiddenArchive() && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN;
+                    boolean hasHiddenArchive = !fixScrollYAfterArchiveOpened && viewPage.dialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0 && hasHiddenArchive() && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN;
                     if ((hasHiddenArchive || (hasStories && !rightSlidingDialogContainer.hasFragment())) && dy < 0) {
                         viewPage.listView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
                         int currentPosition = viewPage.layoutManager.findFirstVisibleItemPosition();
@@ -4303,6 +4359,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setLayoutManager(viewPage.layoutManager);
             viewPage.listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
             viewPage.addView(viewPage.listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            // [CUSTOM_HOOK: message_categories]
+            viewPage.categoryBar = createMessageCategories(context);
+            if (viewPage.categoryBar != null) {
+                viewPage.addView(viewPage.categoryBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42, Gravity.TOP));
+            }
+            // [/CUSTOM_HOOK]
             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
                 if (view instanceof GraySectionCell)
                     return;
@@ -8915,7 +8977,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public boolean hasHiddenArchive() {
-        return !onlySelect && initialDialogsType == DIALOGS_TYPE_DEFAULT && communityId == 0 && folderId == 0 && getMessagesController().hasHiddenArchive();
+        // [CUSTOM_HOOK: message_categories]
+        return messageCategory == 0 && !onlySelect && initialDialogsType == DIALOGS_TYPE_DEFAULT && communityId == 0 && folderId == 0 && getMessagesController().hasHiddenArchive();
+        // [/CUSTOM_HOOK]
     }
 
     private boolean waitingForDialogsAnimationEnd(ViewPage viewPage) {
@@ -8941,6 +9005,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int glowOffset = viewPages[0].listView.getPaddingTop() + (int) value;
             for (int a = 0; a < viewPages.length; a++) {
                 viewPages[a].listView.setTopGlowOffset(glowOffset);
+                // [CUSTOM_HOOK: message_categories]
+                if (viewPages[a].categoryBar != null && viewPages[a].categoryBar.getVisibility() == View.VISIBLE) {
+                    viewPages[a].categoryBar.setTranslationY(viewPages[a].listView.getPaddingTop() - dp(42) + value);
+                }
+                // [/CUSTOM_HOOK]
             }
         }
         if (fragmentView == null || value == scrollYOffset) {
@@ -11184,11 +11253,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             ArrayList<TLRPC.Dialog> defaultDialogs = (folderId == 0 && isAllChatsUnreadOnlyList())
                     ? messagesController.dialogsUnreadOnly
                     : messagesController.getDialogs(folderId);
-            // [CUSTOM-HOOK-START: Tab 1 channel and bot filter on default main list]
-            if (folderId == 0 && !onlySelect && communityId == 0) {
-                return org.telegram.messenger.CustomHookBridge.getDialogsFilter().filterMainDialogs(currentAccount, folderId, defaultDialogs);
+            // [CUSTOM_HOOK: message_categories]
+            if (hasMainTabs && folderId == 0 && !onlySelect && communityId == 0) {
+                return org.telegram.messenger.CustomHookBridge.getDialogsFilter().selectCategory(currentAccount, messageCategory, defaultDialogs);
             }
-            // [CUSTOM-HOOK-END]
+            // [/CUSTOM_HOOK]
             return defaultDialogs;
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;

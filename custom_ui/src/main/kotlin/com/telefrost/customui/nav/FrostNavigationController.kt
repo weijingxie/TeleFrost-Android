@@ -15,7 +15,6 @@ import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.skin.WallpaperCacheManager
 import com.telefrost.customui.tabs.FrostDiscoverFragment
 import com.telefrost.customui.tabs.FrostMeFragment
-import com.telefrost.customui.tabs.FrostSpaceFragment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.telegram.messenger.CustomHookBridge
@@ -120,8 +119,12 @@ class FrostNavigationController(
         return when (position) {
             FrostTab.CHATS.index -> null // Let MainTabsActivity instantiate native DialogsActivity
             FrostTab.DISCOVER.index -> FrostDiscoverFragment()
-            FrostTab.SPACE.index -> FrostSpaceFragment()
-            FrostTab.ME.index -> FrostMeFragment.newInstance(standalone = false)
+            FrostTab.SPACE.index -> ContactsActivity(Bundle().apply {
+                putBoolean("hasMainTabs", true)
+                putBoolean("needPhonebook", true)
+                putBoolean("needFinishFragment", false)
+            })
+            FrostTab.ME.index -> SettingsActivity(Bundle().apply { putBoolean("hasMainTabs", true) })
             else -> null
         }
     }

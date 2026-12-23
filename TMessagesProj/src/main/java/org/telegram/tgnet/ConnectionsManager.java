@@ -198,6 +198,14 @@ public class ConnectionsManager extends BaseController {
     private static int lastClassGuid = 1;
     
     private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    // [CUSTOM_HOOK: local_account_slots]
+    public static boolean isInitialized(int account) {
+        synchronized (ConnectionsManager.class) {
+            return Instance[account] != null;
+        }
+    }
+    // [/CUSTOM_HOOK]
+
     public static ConnectionsManager getInstance(int num) {
         ConnectionsManager localInstance = Instance[num];
         if (localInstance == null) {

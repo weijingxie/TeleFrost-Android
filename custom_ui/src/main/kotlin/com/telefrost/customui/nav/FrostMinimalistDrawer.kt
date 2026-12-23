@@ -173,7 +173,7 @@ class FrostMinimalistDrawer(
 
         val account = runCatching { UserConfig.selectedAccount }.getOrDefault(0)
         val user = runCatching { UserConfig.getInstance(account).currentUser }.getOrNull()
-        val displayName = if (user != null) UserObject.getUserName(user) else "清霜电报"
+        val displayName = if (user != null) UserObject.getUserName(user) else "TeleFrost"
         val username = user?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "极简克制模式"
 
         userNameView.text = displayName

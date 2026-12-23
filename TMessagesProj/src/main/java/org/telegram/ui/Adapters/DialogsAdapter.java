@@ -1685,7 +1685,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             return;
         }
 
-        if (!hasHints && dialogsType == 0 && folderId == 0 && messagesController.isDialogsEndReached(folderId) && !forceUpdatingContacts) {
+        // [CUSTOM_HOOK: message_categories]
+        final boolean categoryActive = parentFragment.hasMessageCategory(dialogsType);
+        if (categoryActive) onlineContacts = null;
+        // [/CUSTOM_HOOK]
+        if (!categoryActive && !hasHints && dialogsType == 0 && folderId == 0
+                && messagesController.isDialogsEndReached(folderId) && !forceUpdatingContacts) {
             if (messagesController.getAllFoldersDialogsCount() <= 10 && ContactsController.getInstance(currentAccount).doneLoadingContacts && !ContactsController.getInstance(currentAccount).contacts.isEmpty()) {
                 onlineContacts = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
                 long selfId = UserConfig.getInstance(currentAccount).clientUserId;

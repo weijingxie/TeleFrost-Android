@@ -68,6 +68,20 @@ class FrostDialogsFilterController(
     private val _stats = MutableStateFlow(FilteredDialogStats())
     val stats: StateFlow<FilteredDialogStats> = _stats.asStateFlow()
 
+    override fun createCategoryBar(context: android.content.Context, selected: Int, actions: CustomHookBridge.CategoryActions) =
+        MessageCategoryBar(context, selected, actions)
+
+    override fun updateCategoryBar(bar: android.view.View, selected: Int) {
+        (bar as? MessageCategoryBar)?.updateSelection(selected)
+    }
+
+    override fun selectCategory(account: Int, category: Int, dialogs: ArrayList<TLRPC.Dialog>): ArrayList<TLRPC.Dialog> {
+        val filter = MessageCategory.entries.getOrNull(category) ?: return dialogs
+        if (filter == MessageCategory.ALL) return dialogs
+        val controller = AccountInstance.getInstance(account).messagesController
+        return dialogs.filterTo(ArrayList()) { filter.includes(it, controller) }
+    }
+
     override fun shouldHideDialog(
         currentAccount: Int,
         dialogId: Long,
