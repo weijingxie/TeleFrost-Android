@@ -68,7 +68,7 @@ class FrostDialogsFilterController(
     private val _stats = MutableStateFlow(FilteredDialogStats())
     val stats: StateFlow<FilteredDialogStats> = _stats.asStateFlow()
 
-    override fun createCategoryBar(context: android.content.Context, selected: Int, actions: CustomHookBridge.CategoryActions) =
+    override fun createCategoryBar(context: android.content.Context, selected: Int, actions: CustomHookBridge.CategoryActions): android.view.View =
         MessageCategoryBar(context, selected, actions)
 
     override fun updateCategoryBar(bar: android.view.View, selected: Int) {
