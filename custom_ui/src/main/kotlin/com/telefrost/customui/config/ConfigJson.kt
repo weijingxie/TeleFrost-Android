@@ -44,4 +44,19 @@ object ConfigJson {
             TranslationConfig()
         }
     }
+
+    fun encodeHardcoreModsConfig(config: HardcoreModsConfig): String {
+        return instance.encodeToString(HardcoreModsConfig.serializer(), config.sanitized())
+    }
+
+    fun decodeHardcoreModsConfigOrDefault(raw: String?): HardcoreModsConfig {
+        if (raw.isNullOrBlank()) return HardcoreModsConfig()
+        return try {
+            instance.decodeFromString(HardcoreModsConfig.serializer(), raw).sanitized()
+        } catch (_: SerializationException) {
+            HardcoreModsConfig()
+        } catch (_: IllegalArgumentException) {
+            HardcoreModsConfig()
+        }
+    }
 }

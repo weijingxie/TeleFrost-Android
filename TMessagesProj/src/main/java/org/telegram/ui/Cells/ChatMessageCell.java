@@ -15769,6 +15769,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
+        // [CUSTOM-HOOK-START: subtle anti-recall badge beside message timestamp]
+        currentTimeString = org.telegram.messenger.CustomHookBridge.getHardcoreMods().decorateRecalledTimeString(
+            currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getChannelId(),
+            messageObject != null ? messageObject.getId() : currentMessageObject.getId(), currentTimeString);
+        // [CUSTOM-HOOK-END]
         timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
         if (currentMessageObject.scheduled && currentMessageObject.messageOwner.date == 0x7FFFFFFE || currentMessageObject.notime) {
             timeWidth -= dp(8);

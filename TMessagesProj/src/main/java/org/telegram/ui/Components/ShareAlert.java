@@ -2218,7 +2218,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         return containerView.getMeasuredHeight() - containerViewTop;
     }
 
-    private boolean showSendersName = true;
+    // [CUSTOM-HOOK-START: default forward without quote in ShareAlert]
+    private boolean showSendersName = !org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldForwardWithoutQuoteByDefault();
+    // [CUSTOM-HOOK-END]
     private ActionBarPopupWindow sendPopupWindow;
     private boolean onSendLongClick(View view) {
         if (parentActivity == null) {
@@ -2261,7 +2263,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             }
             sendPopupLayout1.addView(showSendersNameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
             showSendersNameView.setTextAndIcon(false ? LocaleController.getString(R.string.ShowSenderNames) : LocaleController.getString(R.string.ShowSendersName), 0);
-            showSendersNameView.setChecked(showSendersName = true);
+            // [CUSTOM-HOOK-START: keep ShareAlert forward-without-quote default while allowing per-forward toggle]
+            showSendersNameView.setChecked(showSendersName);
+            // [CUSTOM-HOOK-END]
 
             ActionBarMenuSubItem hideSendersNameView = new ActionBarMenuSubItem(getContext(), true, false, true, resourcesProvider);
             if (darkTheme) {

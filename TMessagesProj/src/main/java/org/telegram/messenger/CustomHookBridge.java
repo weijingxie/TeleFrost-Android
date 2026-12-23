@@ -267,6 +267,61 @@ public final class CustomHookBridge {
         }
     }
 
+    public interface HardcoreModsDelegate {
+        default boolean isAntiRecallEnabled() {
+            return false;
+        }
+
+        default boolean onIncomingDeleteMessages(int currentAccount, long dialogId, @Nullable ArrayList<Integer> messageIds) {
+            return false;
+        }
+
+        default boolean isMessageRecalled(int currentAccount, long dialogId, long channelId, int messageId) {
+            return false;
+        }
+
+        @Nullable
+        default CharSequence decorateRecalledTimeString(
+                int currentAccount,
+                long dialogId,
+                long channelId,
+                int messageId,
+                @Nullable CharSequence originalTime
+        ) {
+            return originalTime;
+        }
+
+        default boolean shouldBlockReadReceipt(int currentAccount, long dialogId) {
+            return false;
+        }
+
+        default boolean shouldShowManualMarkReadAction(int currentAccount, long dialogId) {
+            return false;
+        }
+
+        default void grantExplicitReadOnce(int currentAccount, long dialogId) {
+        }
+
+        default void onUserSentMessageInDialog(int currentAccount, long dialogId) {
+        }
+
+        default boolean shouldBlockTypingStatus(int currentAccount, long dialogId) {
+            return false;
+        }
+
+        default boolean shouldBlockOnlineStatus(int currentAccount) {
+            return false;
+        }
+
+        default boolean shouldBlockSponsoredMessages() {
+            return false;
+        }
+
+        default boolean shouldForwardWithoutQuoteByDefault() {
+            return false;
+        }
+    }
+
     private static final AppLifecycleDelegate NO_OP_APP_LIFECYCLE = new AppLifecycleDelegate() {
         @Override
         public void onAppCreated(@NonNull Application application) {
@@ -371,12 +426,16 @@ public final class CustomHookBridge {
         }
     };
 
+    private static final HardcoreModsDelegate NO_OP_HARDCORE_MODS = new HardcoreModsDelegate() {
+    };
+
     private static volatile AppLifecycleDelegate appLifecycle = NO_OP_APP_LIFECYCLE;
     private static volatile ThemeHookDelegate themeHook = NO_OP_THEME;
     private static volatile NavigationShellDelegate navigationShell = NO_OP_NAVIGATION;
     private static volatile DialogsFilterDelegate dialogsFilter = NO_OP_DIALOGS_FILTER;
     private static volatile TranslationHookDelegate translationHook = NO_OP_TRANSLATION;
     private static volatile BotUiHookDelegate botUiHook = NO_OP_BOT_UI;
+    private static volatile HardcoreModsDelegate hardcoreMods = NO_OP_HARDCORE_MODS;
 
     private CustomHookBridge() {
     }
@@ -421,8 +480,13 @@ public final class CustomHookBridge {
         botUiHook = delegate != null ? delegate : NO_OP_BOT_UI;
     }
 
+    public static void setHardcoreMods(@Nullable HardcoreModsDelegate delegate) {
+        hardcoreMods = delegate != null ? delegate : NO_OP_HARDCORE_MODS;
+    }
+
     public static void resetToNoOp() {
         register(null, null, null, null, null, null);
+        hardcoreMods = NO_OP_HARDCORE_MODS;
     }
 
     @NonNull
@@ -453,5 +517,10 @@ public final class CustomHookBridge {
     @NonNull
     public static BotUiHookDelegate getBotUiHook() {
         return botUiHook;
+    }
+
+    @NonNull
+    public static HardcoreModsDelegate getHardcoreMods() {
+        return hardcoreMods;
     }
 }

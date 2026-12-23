@@ -1703,6 +1703,9 @@ public class ChatActivity extends BaseFragment implements
     private final static int bot_settings = 31;
     private final static int call = 32;
     private final static int video_call = 33;
+    // [CUSTOM-HOOK-START: ghost mode manual mark-as-read menu id]
+    private final static int frost_mark_read = 9930;
+    // [CUSTOM-HOOK-END]
 
     private final static int attach_photo = 0;
     private final static int attach_gallery = 1;
@@ -3946,6 +3949,21 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     showDialog(AlertsCreator.createTTLAlert(getParentActivity(), currentEncryptedChat, themeDelegate).create());
+                // [CUSTOM-HOOK-START: ghost mode explicit manual mark-as-read action]
+                } else if (id == frost_mark_read) {
+                    org.telegram.messenger.CustomHookBridge.getHardcoreMods().grantExplicitReadOnce(currentAccount, dialog_id);
+                    int readId = minMessageId[0] != 0 ? minMessageId[0] : (messages != null && !messages.isEmpty() ? messages.get(0).getId() : 0);
+                    int readDate = maxDate[0] != 0 ? maxDate[0] : getConnectionsManager().getCurrentTime();
+                    TLRPC.Dialog d = getMessagesController().dialogs_dict.get(dialog_id);
+                    if (d != null && d.top_message > readId) {
+                        readId = d.top_message;
+                        readDate = Math.max(readDate, d.last_message_date);
+                    }
+                    if (readId != 0) {
+                        getMessagesController().markDialogAsRead(dialog_id, readId, readId, readDate, false, getThreadId(), 0, true, 0);
+                    }
+                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin("已发送已读回执", "本次会话消息已同步标记为已读").show();
+                // [CUSTOM-HOOK-END]
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -4531,6 +4549,10 @@ public class ChatActivity extends BaseFragment implements
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
             }
+            // [CUSTOM-HOOK-START: ghost mode manual mark-as-read option in chat overflow menu]
+            headerItem.lazilyAddSubItem(frost_mark_read, R.drawable.msg_markread, "标记已读");
+            headerItem.setSubItemShown(frost_mark_read, org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldShowManualMarkReadAction(currentAccount, dialog_id));
+            // [CUSTOM-HOOK-END]
             boolean addedSettings = false;
             if (!isTopic) {
                 if (ChatObject.isChannel(currentChat) && !currentChat.creator) {
@@ -17463,7 +17485,9 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
+        // [CUSTOM-HOOK-START: ghost mode suppress passive scroll read marking]
+        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline && !org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldBlockReadReceipt(currentAccount, dialog_id)) {
+        // [CUSTOM-HOOK-END]
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
@@ -26322,6 +26346,11 @@ public class ChatActivity extends BaseFragment implements
     private Pattern sponsoredUrlPattern;
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
+        // [CUSTOM-HOOK-START: block channel and bot sponsored ads in ChatActivity]
+        if (org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldBlockSponsoredMessages()) {
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
             return;
         }
@@ -27777,6 +27806,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private int getSponsoredMessagesCount() {
+        // [CUSTOM-HOOK-START: return zero sponsored count when ad removal is enabled]
+        if (org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldBlockSponsoredMessages()) {
+            return 0;
+        }
+        // [CUSTOM-HOOK-END]
         int sponsoredMessagesCount = 0;
         while (sponsoredMessagesCount < messages.size()) {
             if (!messages.get(sponsoredMessagesCount).isSponsored()) {
@@ -31356,6 +31390,11 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        // [CUSTOM-HOOK-START: sync ghost mode manual mark-as-read menu visibility]
+        if (headerItem != null) {
+            headerItem.setSubItemShown(frost_mark_read, org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldShowManualMarkReadAction(currentAccount, dialog_id));
+        }
+        // [CUSTOM-HOOK-END]
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -36178,7 +36217,10 @@ public class ChatActivity extends BaseFragment implements
                         params.suggestionParams = messageSuggestionParams;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    // [CUSTOM-HOOK-START: default forward without quote on direct multi-forward]
+                    boolean frostNoQuote = did != getUserConfig().getClientUserId() && org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldForwardWithoutQuoteByDefault();
+                    getSendMessagesHelper().sendMessage(fmessages, did, frostNoQuote, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    // [CUSTOM-HOOK-END]
                 }
                 fragment.finishFragment();
                 createUndoView();
@@ -41021,7 +41063,10 @@ public class ChatActivity extends BaseFragment implements
             final boolean isSavedMessages = did == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId;
             final ArrayList<MessageObject> finalArrayList = arrayList;
             Runnable delayedRunnalble = () -> {
-                int result = SendMessagesHelper.getInstance(currentAccount).sendMessage(finalArrayList, did, false, false, true, 0, 0, null, -1, 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                // [CUSTOM-HOOK-START: default forward without quote on quick-forward (except Saved Messages)]
+                boolean frostNoQuote = !isSavedMessages && org.telegram.messenger.CustomHookBridge.getHardcoreMods().shouldForwardWithoutQuoteByDefault();
+                int result = SendMessagesHelper.getInstance(currentAccount).sendMessage(finalArrayList, did, frostNoQuote, false, true, 0, 0, null, -1, 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                // [CUSTOM-HOOK-END]
                 AlertsCreator.showSendMediaAlert(result, ChatActivity.this, null);
             };
 

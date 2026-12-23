@@ -4439,6 +4439,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        // [CUSTOM-HOOK-START: ghost mode auto-mark-read when user sends reply]
+        if (sendMessageParams != null) {
+            CustomHookBridge.getHardcoreMods().onUserSentMessageInDialog(currentAccount, sendMessageParams.peer);
+        }
+        // [CUSTOM-HOOK-END]
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;

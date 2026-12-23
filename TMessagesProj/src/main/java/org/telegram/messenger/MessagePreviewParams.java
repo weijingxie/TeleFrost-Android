@@ -200,6 +200,9 @@ public class MessagePreviewParams {
         this.isSecret = secret;
         this.noforwards = secret || noforwards;
         this.monoforum = monoforum;
+        // [CUSTOM-HOOK-START: default forward without quote (toggleable per-forward in preview)]
+        this.hideForwardSendersName = CustomHookBridge.getHardcoreMods().shouldForwardWithoutQuoteByDefault();
+        // [CUSTOM-HOOK-END]
     }
 
     public void updateReply(MessageObject replyMessageObject, MessageObject.GroupedMessages group, long dialogId, ChatActivity.ReplyQuote replyQuote) {

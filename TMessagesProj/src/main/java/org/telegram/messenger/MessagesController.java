@@ -8648,7 +8648,9 @@ public class MessagesController extends BaseController implements NotificationCe
         SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            // [CUSTOM-HOOK-START: ghost mode block active online status heartbeat]
+            if (!ignoreSetOnline && !CustomHookBridge.getHardcoreMods().shouldBlockOnlineStatus(currentAccount) && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            // [CUSTOM-HOOK-END]
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
@@ -9519,6 +9521,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
+        // [CUSTOM-HOOK-START: ghost mode suppress typing/recording/uploading status]
+        if (CustomHookBridge.getHardcoreMods().shouldBlockTypingStatus(currentAccount, dialogId)) {
+            return false;
+        }
+        // [CUSTOM-HOOK-END]
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
             return false;
         }
@@ -12725,6 +12732,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        // [CUSTOM-HOOK-START: ghost mode guard read task completion]
+        if (CustomHookBridge.getHardcoreMods().shouldBlockReadReceipt(currentAccount, task.dialogId)) {
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -12827,6 +12839,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMentionsAsRead(long dialogId, long topicId) {
+        // [CUSTOM-HOOK-START: ghost mode guard mention read]
+        if (CustomHookBridge.getHardcoreMods().shouldBlockReadReceipt(currentAccount, dialogId)) {
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         if (DialogObject.isEncryptedDialog(dialogId) || dialogId == getUserConfig().getClientUserId()) {
             return;
         }
@@ -12841,6 +12858,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markDialogAsRead(long dialogId, int maxPositiveId, int maxNegativeId, int maxDate, boolean popup, long threadId, int countDiff, boolean readNow, int scheduledCount) {
+        // [CUSTOM-HOOK-START: ghost mode block passive read receipts unless manually/reply permitted]
+        if (CustomHookBridge.getHardcoreMods().shouldBlockReadReceipt(currentAccount, dialogId)) {
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         boolean createReadTask;
 
         if (threadId != 0) {
@@ -15779,6 +15801,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteMessagesByPush(long dialogId, ArrayList<Integer> ids, long channelId) {
+        // [CUSTOM-HOOK-START: anti-recall intercept push delete]
+        if (CustomHookBridge.getHardcoreMods().onIncomingDeleteMessages(currentAccount, channelId != 0 ? -channelId : 0L, ids)) {
+            return;
+        }
+        // [CUSTOM-HOOK-END]
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
@@ -17039,15 +17066,19 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
                 TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
-                if (deletedMessages == null) {
-                    deletedMessages = new LongSparseArray<>();
+                // [CUSTOM-HOOK-START: anti-recall preserve private/group messages without altering pts]
+                if (!CustomHookBridge.getHardcoreMods().onIncomingDeleteMessages(currentAccount, 0L, update.messages)) {
+                    if (deletedMessages == null) {
+                        deletedMessages = new LongSparseArray<>();
+                    }
+                    ArrayList<Integer> arrayList = deletedMessages.get(0);
+                    if (arrayList == null) {
+                        arrayList = new ArrayList<>();
+                        deletedMessages.put(0, arrayList);
+                    }
+                    arrayList.addAll(update.messages);
                 }
-                ArrayList<Integer> arrayList = deletedMessages.get(0);
-                if (arrayList == null) {
-                    arrayList = new ArrayList<>();
-                    deletedMessages.put(0, arrayList);
-                }
-                arrayList.addAll(update.messages);
+                // [CUSTOM-HOOK-END]
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteQuickReplyMessages) {
                 TL_update.TL_updateDeleteQuickReplyMessages update = (TL_update.TL_updateDeleteQuickReplyMessages) baseUpdate;
                 if (deletedQuickReplyMessages == null) {
@@ -17569,16 +17600,20 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(baseUpdate + " channelId = " + update.channel_id);
                 }
-                if (deletedMessages == null) {
-                    deletedMessages = new LongSparseArray<>();
-                }
                 long dialogId = -update.channel_id;
-                ArrayList<Integer> arrayList = deletedMessages.get(dialogId);
-                if (arrayList == null) {
-                    arrayList = new ArrayList<>();
-                    deletedMessages.put(dialogId, arrayList);
+                // [CUSTOM-HOOK-START: anti-recall preserve supergroup/channel messages without altering channelPts]
+                if (!CustomHookBridge.getHardcoreMods().onIncomingDeleteMessages(currentAccount, dialogId, update.messages)) {
+                    if (deletedMessages == null) {
+                        deletedMessages = new LongSparseArray<>();
+                    }
+                    ArrayList<Integer> arrayList = deletedMessages.get(dialogId);
+                    if (arrayList == null) {
+                        arrayList = new ArrayList<>();
+                        deletedMessages.put(dialogId, arrayList);
+                    }
+                    arrayList.addAll(update.messages);
                 }
-                arrayList.addAll(update.messages);
+                // [CUSTOM-HOOK-END]
             } else if (baseUpdate instanceof TL_update.TL_updateChannel) {
                 if (BuildVars.LOGS_ENABLED) {
                     TL_update.TL_updateChannel update = (TL_update.TL_updateChannel) baseUpdate;
@@ -19904,6 +19939,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
+        // [CUSTOM-HOOK-START: remove channel and bot sponsored messages]
+        if (CustomHookBridge.getHardcoreMods().shouldBlockSponsoredMessages()) {
+            return null;
+        }
+        // [CUSTOM-HOOK-END]
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;

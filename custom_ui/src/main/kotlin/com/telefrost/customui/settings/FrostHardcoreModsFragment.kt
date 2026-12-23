@@ -22,13 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -47,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +59,7 @@ import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.TranslationProviderType
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.skin.FrostGlassCard
+import com.telefrost.customui.skin.LayoutDensityPolicy
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
@@ -64,9 +69,14 @@ import org.telegram.ui.LoginActivity
 
 /**
  * Secondary Settings Page 2: 「硬核魔改」 (entered strictly from official SettingsActivity).
- * - Multi-Account 20-slot status & Add Account launcher (LIVE in Phase A!)
- * - One-Tap Translation Engine (clean default Google/Bing + collapsible Advanced Translation section, LIVE!)
- * - Anti-Recall / Ghost Mode / Remove Sponsored Ads / Forward Without Quote (completes in Phase C!)
+ * Full Phase C 6-capability control center:
+ * 1. Anti-Recall (private / group / channel SQLite persistence + subtle timestamp badge)
+ * 2. Ghost Mode (3 independent toggles: hide read receipts + reply auto-read / manual mark read,
+ *    hide typing/recording/uploading status, suppress active online status)
+ * 3. Remove Sponsored Messages (channel & bot ads)
+ * 4. Forward Without Quote (default ON, toggleable per-forward in preview & ShareAlert)
+ * 5. One-Tap Translation Engine (clean default Google/Bing + collapsible Advanced section)
+ * 6. Multi-Account 20-Slot Expansion (Java + C++ JNI status & quick Add Account)
  */
 class FrostHardcoreModsFragment : ComposeHostFragment() {
 
@@ -74,15 +84,18 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
     override fun Content() {
         val skin by CustomHookBootstrap.skinConfig.collectAsState()
         val translationCfg by CustomHookBootstrap.translationConfig.collectAsState()
+        val modsCfg by CustomHookBootstrap.hardcoreModsConfig.collectAsState()
         val uiScope = rememberCoroutineScope()
         val dark = remember(skin) { runCatching { Theme.isCurrentThemeDark() }.getOrDefault(true) }
         val primaryText = if (dark) Color.White else Color(0xFF0F172A)
-        val secondaryText = if (dark) Color(0xFFBAC8DA) else Color(0xFF475569)
+        val secondaryText = if (dark) Color(0xFFD6E2F0) else Color(0xFF475569)
         val accent = remember(skin.accent.primaryHex) {
             runCatching { Color(android.graphics.Color.parseColor(skin.accent.primaryHex)) }
                 .getOrDefault(Color(0xFF4A90E2))
         }
         val hazeState = remember { HazeState() }
+        val cardPad = LayoutDensityPolicy.cardPaddingDp(skin.layout.listDensity).dp
+        val itemGap = LayoutDensityPolicy.listSpacingDp(skin.layout.listDensity).dp
 
         var showAdvancedTranslate by remember { mutableStateOf(false) }
         var apiEndpointDraft by remember(translationCfg.customApiEndpoint) {
@@ -94,12 +107,16 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
         var testStatus by remember { mutableStateOf<String?>(null) }
         var testRunning by remember { mutableStateOf(false) }
         var cacheCount by remember { mutableIntStateOf(0) }
+        var recalledCount by remember {
+            mutableIntStateOf(CustomHookBootstrap.getHardcoreModsController()?.recalledCount() ?: 0)
+        }
 
         val activeAccountCount = remember { runCatching { UserConfig.getActivatedAccountsCount() }.getOrDefault(1) }
         val maxAccountCount = remember { runCatching { UserConfig.getMaxAccountCount() }.getOrDefault(20) }
 
         LaunchedEffect(Unit) {
             cacheCount = CustomHookBootstrap.getTranslationController()?.getManager()?.cacheEntryCount() ?: 0
+            recalledCount = CustomHookBootstrap.getHardcoreModsController()?.recalledCount() ?: 0
         }
 
         LazyColumn(
@@ -108,8 +125,8 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                 .hazeSource(hazeState)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(itemGap)
         ) {
             item(key = "header") {
                 Row(
@@ -132,7 +149,7 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                             color = primaryText
                         )
                         Text(
-                            text = "所有能力均按最小侵入钩子隔离，可随时独立开关",
+                            text = "6 大增强能力全部独立开关 · 最小侵入零原生回归",
                             fontSize = 12.sp,
                             color = secondaryText
                         )
@@ -140,107 +157,248 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                 }
             }
 
-            // 1. Multi-Account 20-Slot Expansion (LIVE!)
-            item(key = "multi_account") {
+            // 1. Anti-Recall (Private / Group / Channel + SQLite Persistence)
+            item(key = "anti_recall") {
                 FrostGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    cornerRadius = 20.dp,
                     darkTheme = dark
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Groups,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "多账号数量上限突破",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryText,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$activeAccountCount / $maxAccountCount",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (dark) Color(0xFF7DD3FC) else accent
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "已同步解除 Java 与 C++ tgnet 原生层限制（支持最多 $maxAccountCount 个账号懒加载自由登录与切换，未登录槽位零内存占用）。",
-                            fontSize = 12.sp,
-                            color = secondaryText
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        ModCardHeader(
+                            icon = Icons.Rounded.History,
+                            title = "全场景防撤回",
+                            badge = if (modsCfg.antiRecallEnabled) "已保护 $recalledCount 条" else "已关闭",
+                            accent = accent,
+                            dark = dark,
+                            primaryText = primaryText
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(accent.copy(alpha = if (dark) 0.28f else 0.16f))
-                                .clickable {
-                                    val freeSlot = (0 until UserConfig.MAX_ACCOUNT_COUNT)
-                                        .firstOrNull { !UserConfig.getInstance(it).isClientActivated }
-                                    if (freeSlot != null) {
-                                        presentFragment(LoginActivity(freeSlot))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ModToggleRow(
+                            title = "拦截消息撤回（私聊 / 群组 / 频道）",
+                            subtitle = "对方删除或撤回消息时本地保留原文与媒体，不篡改 pts 同步序列，重启后依然持久保留",
+                            checked = modsCfg.antiRecallEnabled,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(antiRecallEnabled = checked)
+                                }
+                            }
+                        }
+                        if (modsCfg.antiRecallEnabled) {
+                            ModToggleRow(
+                                title = "时间旁显示低调「已撤回」标识",
+                                subtitle = "在被撤回气泡的时间左侧展示「已撤回 · 12:30」",
+                                checked = modsCfg.antiRecallShowBadge,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            ) { checked ->
+                                uiScope.launch {
+                                    CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                        it.copy(antiRecallShowBadge = checked)
                                     }
                                 }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = primaryText,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "登录新账号（剩余 ${(maxAccountCount - activeAccountCount).coerceAtLeast(0)} 个槽位）",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = primaryText
-                            )
+                            }
+                            if (recalledCount > 0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (dark) Color(0x18FFFFFF) else Color(0x0E0F172A))
+                                        .clickable {
+                                            CustomHookBootstrap.getHardcoreModsController()?.clearRecalledMarkers()
+                                            recalledCount = 0
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = secondaryText,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "清空「已撤回」历史标记 ($recalledCount)",
+                                        fontSize = 12.sp,
+                                        color = secondaryText
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 2. One-Tap Translation Engine (Stage 4 preserved cleanly: compact default + collapsible Advanced)
+            // 2. Ghost Mode (3 Independent Toggles + Reply Auto-Read + Manual Mark Read)
+            item(key = "ghost_mode") {
+                FrostGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    hazeState = hazeState,
+                    darkTheme = dark
+                ) {
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        val activeGhostCount = listOf(
+                            modsCfg.ghostHideReadReceipt,
+                            modsCfg.ghostHideTypingStatus,
+                            modsCfg.ghostHideOnlineStatus
+                        ).count { it }
+                        ModCardHeader(
+                            icon = Icons.Rounded.VisibilityOff,
+                            title = "幽灵隐身模式",
+                            badge = if (activeGhostCount > 0) "已开 $activeGhostCount/3 项" else "未开启",
+                            accent = accent,
+                            dark = dark,
+                            primaryText = primaryText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ModToggleRow(
+                            title = "隐藏已读回执（防蓝双勾）",
+                            subtitle = "点进聊天与浏览绝不发送已读；聊天页右上角「…」新增「标记已读」可随时手动上报",
+                            checked = modsCfg.ghostHideReadReceipt,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(ghostHideReadReceipt = checked)
+                                }
+                            }
+                        }
+                        if (modsCfg.ghostHideReadReceipt) {
+                            ModToggleRow(
+                                title = "主动回复该对话时自动标为已读",
+                                subtitle = "仅在你主动发送消息或回复后才同步已读回执",
+                                checked = modsCfg.ghostMarkReadOnReply,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText
+                            ) { checked ->
+                                uiScope.launch {
+                                    CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                        it.copy(ghostMarkReadOnReply = checked)
+                                    }
+                                }
+                            }
+                        }
+                        ModToggleRow(
+                            title = "隐藏输入 / 录音 / 上传状态",
+                            subtitle = "对方不会看到「正在输入」「正在录制语音」「正在上传文件」等实时提示",
+                            checked = modsCfg.ghostHideTypingStatus,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(ghostHideTypingStatus = checked)
+                                }
+                            }
+                        }
+                        ModToggleRow(
+                            title = "进入聊天与前台使用不触发在线",
+                            subtitle = "拦截主动在线心跳包，刷消息期间保持离线状态",
+                            checked = modsCfg.ghostHideOnlineStatus,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(ghostHideOnlineStatus = checked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Remove Sponsored Ads & 4. Forward Without Quote
+            item(key = "ads_and_forward") {
+                FrostGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    hazeState = hazeState,
+                    darkTheme = dark
+                ) {
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        ModCardHeader(
+                            icon = Icons.Rounded.Block,
+                            title = "去广告与无来源转发",
+                            badge = if (modsCfg.removeSponsoredAds && modsCfg.forwardWithoutQuoteByDefault) "已全开" else null,
+                            accent = accent,
+                            dark = dark,
+                            primaryText = primaryText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ModToggleRow(
+                            title = "去除频道与机器人官方赞助广告",
+                            subtitle = "直接拦截 Sponsored Messages 请求与卡片插入，频道阅读清爽零推广",
+                            checked = modsCfg.removeSponsoredAds,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(removeSponsoredAds = checked)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Forward,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "无来源转发（自动联动 Tab 2 情报流）",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (dark) Color(0xFF7DD3FC) else accent
+                            )
+                        }
+                        ModToggleRow(
+                            title = "转发默认隐藏原发送者（drop_author）",
+                            subtitle = "默认开启；点击转发预览栏或长按分享发送键仍可单次改回「显示发送者名称」（存至已保存消息自动保留溯源链接）",
+                            checked = modsCfg.forwardWithoutQuoteByDefault,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText
+                        ) { checked ->
+                            uiScope.launch {
+                                CustomHookBootstrap.requireRepository().updateHardcoreModsConfig {
+                                    it.copy(forwardWithoutQuoteByDefault = checked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. One-Tap Translation Engine (Stage 4 preserved cleanly: compact default + collapsible Advanced)
             item(key = "translation") {
                 FrostGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    cornerRadius = 20.dp,
                     darkTheme = dark
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Translate,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "一键翻译（免密开箱即用）",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryText
-                            )
-                        }
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        ModCardHeader(
+                            icon = Icons.Rounded.Translate,
+                            title = "一键翻译（免密开箱即用）",
+                            badge = translationCfg.provider.name.replace("_FREE", ""),
+                            accent = accent,
+                            dark = dark,
+                            primaryText = primaryText
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "默认内置 Google 与微软 Bing 免密接口并支持失败自动回退，适配单条消息、整窗、输入框与 Bot 按钮。",
                             fontSize = 12.sp,
                             color = secondaryText
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -280,7 +438,7 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         ModToggleRow(
                             title = "气泡双语对照（保留原文）",
                             subtitle = "关闭则直接以中文覆盖原消息文本",
@@ -543,40 +701,95 @@ class FrostHardcoreModsFragment : ComposeHostFragment() {
                 }
             }
 
-            // 3. Phase C Hardcore Mods Preview
-            item(key = "phase_c_preview") {
+            // 6. Multi-Account 20-Slot Expansion
+            item(key = "multi_account") {
                 FrostGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    cornerRadius = 18.dp,
                     darkTheme = dark
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.padding(cardPad)) {
+                        ModCardHeader(
+                            icon = Icons.Rounded.Groups,
+                            title = "多账号数量上限突破",
+                            badge = "$activeAccountCount / $maxAccountCount",
+                            accent = accent,
+                            dark = dark,
+                            primaryText = primaryText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "已同步解除 Java 与 C++ tgnet 原生层限制（支持最多 $maxAccountCount 个账号懒加载自由登录与切换，未登录槽位零内存占用）。",
+                            fontSize = 12.sp,
+                            color = secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(accent.copy(alpha = if (dark) 0.28f else 0.16f))
+                                .clickable {
+                                    val freeSlot = (0 until UserConfig.MAX_ACCOUNT_COUNT)
+                                        .firstOrNull { !UserConfig.getInstance(it).isClientActivated }
+                                    if (freeSlot != null) {
+                                        presentFragment(LoginActivity(freeSlot))
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Shield,
+                                imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp)
+                                tint = primaryText,
+                                modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Phase C 硬核魔改项（即将接入）",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "登录新账号（剩余 ${(maxAccountCount - activeAccountCount).coerceAtLeast(0)} 个槽位）",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = primaryText
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "• 防撤回（全场景私聊/群组/频道持久化 + 低调「已撤回」标识）\n• 幽灵模式（隐藏已读回执 / 隐藏输入录音状态 / 进窗不上线）\n• 去除频道官方赞助广告（Sponsored Messages）\n• 无来源转发（默认开启 + 转发页单次开关 + 情报流联动）",
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp,
-                            color = secondaryText
-                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModCardHeader(
+    icon: ImageVector,
+    title: String,
+    badge: String?,
+    accent: Color,
+    dark: Boolean,
+    primaryText: Color
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(19.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = primaryText,
+            modifier = Modifier.weight(1f)
+        )
+        if (!badge.isNullOrBlank()) {
+            Text(
+                text = badge,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (dark) Color(0xFF7DD3FC) else accent
+            )
         }
     }
 }

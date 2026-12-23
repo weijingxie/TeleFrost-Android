@@ -38,6 +38,10 @@ class ConfigRepository(
         ConfigJson.decodeTranslationConfigOrDefault(prefs[KEY_TRANSLATION_CONFIG_JSON])
     }
 
+    val hardcoreModsConfigFlow: Flow<HardcoreModsConfig> = safePreferences.map { prefs ->
+        ConfigJson.decodeHardcoreModsConfigOrDefault(prefs[KEY_HARDCORE_MODS_JSON])
+    }
+
     suspend fun saveSkinConfig(config: SkinConfig) {
         val sanitized = config.sanitized()
         dataStore.edit { prefs ->
@@ -68,10 +72,26 @@ class ConfigRepository(
         }
     }
 
+    suspend fun saveHardcoreModsConfig(config: HardcoreModsConfig) {
+        val sanitized = config.sanitized()
+        dataStore.edit { prefs ->
+            prefs[KEY_HARDCORE_MODS_JSON] = ConfigJson.encodeHardcoreModsConfig(sanitized)
+        }
+    }
+
+    suspend fun updateHardcoreModsConfig(transform: (HardcoreModsConfig) -> HardcoreModsConfig) {
+        dataStore.edit { prefs ->
+            val current = ConfigJson.decodeHardcoreModsConfigOrDefault(prefs[KEY_HARDCORE_MODS_JSON])
+            val updated = transform(current).sanitized()
+            prefs[KEY_HARDCORE_MODS_JSON] = ConfigJson.encodeHardcoreModsConfig(updated)
+        }
+    }
+
     suspend fun resetToDefaults() {
         dataStore.edit { prefs ->
             prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(SkinConfig())
             prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(TranslationConfig())
+            prefs[KEY_HARDCORE_MODS_JSON] = ConfigJson.encodeHardcoreModsConfig(HardcoreModsConfig())
         }
     }
 
@@ -99,6 +119,7 @@ class ConfigRepository(
         private const val DATASTORE_NAME = "telefrost_config"
         internal val KEY_SKIN_CONFIG_JSON = stringPreferencesKey("skin_config_json")
         internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
+        internal val KEY_HARDCORE_MODS_JSON = stringPreferencesKey("hardcore_mods_config_json")
         internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v2_applied")
 
         fun create(context: Context): ConfigRepository {

@@ -26,6 +26,7 @@ class ConfigRepositoryTest {
 
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
+        assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
     }
 
     @Test
@@ -49,6 +50,13 @@ class ConfigRepositoryTest {
                 enableOpenCC = true
             )
         }
+        repo.updateHardcoreModsConfig { current ->
+            current.copy(
+                ghostHideReadReceipt = true,
+                ghostHideOnlineStatus = true,
+                forwardWithoutQuoteByDefault = false
+            )
+        }
 
         val updatedSkin = repo.skinConfigFlow.first()
         assertEquals(AppMode.MINIMALIST, updatedSkin.appMode)
@@ -60,9 +68,15 @@ class ConfigRepositoryTest {
         assertEquals(TranslationProviderType.DEEPL, updatedTranslation.provider)
         assertTrue(updatedTranslation.enableOpenCC)
 
+        val updatedMods = repo.hardcoreModsConfigFlow.first()
+        assertTrue(updatedMods.ghostHideReadReceipt)
+        assertTrue(updatedMods.ghostHideOnlineStatus)
+        assertEquals(false, updatedMods.forwardWithoutQuoteByDefault)
+
         repo.resetToDefaults()
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
+        assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
     }
 
     @Test
@@ -74,10 +88,12 @@ class ConfigRepositoryTest {
         store.edit { prefs ->
             prefs[ConfigRepository.KEY_SKIN_CONFIG_JSON] = "{{corrupted"
             prefs[ConfigRepository.KEY_TRANSLATION_CONFIG_JSON] = "null[]"
+            prefs[ConfigRepository.KEY_HARDCORE_MODS_JSON] = "broken{"
         }
 
         val repo = ConfigRepository(store)
         assertEquals(SkinConfig(), repo.skinConfigFlow.first())
         assertEquals(TranslationConfig(), repo.translationConfigFlow.first())
+        assertEquals(HardcoreModsConfig(), repo.hardcoreModsConfigFlow.first())
     }
 }

@@ -3,8 +3,11 @@ package com.telefrost.customui.bridge
 import android.app.Application
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ConfigRepository
+import com.telefrost.customui.config.HardcoreModsConfig
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
+import com.telefrost.customui.mods.FrostHardcoreModsController
+import com.telefrost.customui.mods.SqliteRecalledMessageStore
 import com.telefrost.customui.nav.FrostDialogsFilterController
 import com.telefrost.customui.nav.FrostNavigationController
 import com.telefrost.customui.skin.AppearancePresetPolicy
@@ -54,11 +57,17 @@ object CustomHookBootstrap {
     @Volatile
     private var translationController: FrostTranslationController? = null
 
+    @Volatile
+    private var hardcoreModsController: FrostHardcoreModsController? = null
+
     private val _skinConfig = MutableStateFlow(SkinConfig())
     val skinConfig: StateFlow<SkinConfig> = _skinConfig.asStateFlow()
 
     private val _translationConfig = MutableStateFlow(TranslationConfig())
     val translationConfig: StateFlow<TranslationConfig> = _translationConfig.asStateFlow()
+
+    private val _hardcoreModsConfig = MutableStateFlow(HardcoreModsConfig())
+    val hardcoreModsConfig: StateFlow<HardcoreModsConfig> = _hardcoreModsConfig.asStateFlow()
 
     @JvmStatic
     fun install(application: Application) {
@@ -86,6 +95,10 @@ object CustomHookBootstrap {
         val transController = FrostTranslationController(translationManager, scope)
         translationController = transController
 
+        val recalledStore = SqliteRecalledMessageStore(application.applicationContext, scope)
+        val modsController = FrostHardcoreModsController(recalledStore)
+        hardcoreModsController = modsController
+
         scope.launch {
             if (FrostDefaultWallpaper.hasBundledPortraitWallpapers(application.applicationContext)) {
                 val applied = repo.ensureBundledPortraitPresetApplied { cur ->
@@ -110,6 +123,12 @@ object CustomHookBootstrap {
                 transController.onConfigUpdated(config)
             }
         }
+        scope.launch {
+            repo.hardcoreModsConfigFlow.collect { config ->
+                _hardcoreModsConfig.value = config
+                modsController.onConfigUpdated(config)
+            }
+        }
 
         val appLifecycleDelegate = object : CustomHookBridge.AppLifecycleDelegate {
             override fun onAppCreated(app: Application) {
@@ -128,6 +147,7 @@ object CustomHookBootstrap {
             transController,
             transController
         )
+        CustomHookBridge.setHardcoreMods(modsController)
         CustomHookBridge.getAppLifecycle().onAppCreated(application)
     }
 
@@ -150,7 +170,11 @@ object CustomHookBootstrap {
 
     fun getTranslationController(): FrostTranslationController? = translationController
 
+    fun getHardcoreModsController(): FrostHardcoreModsController? = hardcoreModsController
+
     fun currentSkinConfig(): SkinConfig = _skinConfig.value
 
     fun currentTranslationConfig(): TranslationConfig = _translationConfig.value
+
+    fun currentHardcoreModsConfig(): HardcoreModsConfig = _hardcoreModsConfig.value
 }
