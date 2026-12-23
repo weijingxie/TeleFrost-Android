@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.config.SkinConfig
+import com.telefrost.customui.config.TranslationProviderType
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.skin.ContrastGuard
 import com.telefrost.customui.skin.FrostDefaultWallpaper
@@ -279,8 +281,63 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
                 .statusBarsPadding().navigationBarsPadding()
         ) {
             SettingsPageTitle("硬核魔改") { finishFragment() }
-            Text("此版本暂无可用选项", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val translation by CustomHookBootstrap.translationConfig.collectAsState()
+            val scope = rememberCoroutineScope()
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                HardcoreSwitch("防撤回", "已缓存的普通来信可保留并标记。阅后即焚、受保护内容和私密聊天照常处理。", "retain_recalled")
+                Text("幽灵模式", style = MaterialTheme.typography.titleMedium)
+                HardcoreSwitch("隐藏已读回执", "普通会话的历史读取仅在本机更新。", "hide_read")
+                HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", "hide_typing")
+                HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", "hide_online")
+                HardcoreSwitch("隐藏频道赞助广告", "重新打开频道后生效。", "hide_sponsored")
+                HardcoreSwitch("一键翻译", "主动翻译时将选中的文本发送给所选翻译服务。", "quick_translation")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((provider, title) in listOf(
+                        TranslationProviderType.GOOGLE_FREE to "Google",
+                        TranslationProviderType.BING_FREE to "微软"
+                    )) {
+                        FilterChip(
+                            selected = translation.provider == provider,
+                            onClick = {
+                                scope.launch {
+                                    CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(provider = provider) }
+                                }
+                            },
+                            label = { Text(title) }
+                        )
+                    }
+                }
+                HardcoreSwitch("默认无来源转发", "转发预览中仍可调整是否保留来源。", "hide_forward_source")
+                Text("账号容量", style = MaterialTheme.typography.titleMedium)
+                Text("最多可添加 20 个账号", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+    }
+}
+
+@Composable
+private fun HardcoreSwitch(title: String, description: String, key: String) {
+    var checked by remember(key) { mutableStateOf(HardcorePreferences.enabled(key)) }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            modifier = Modifier.semantics { contentDescription = title },
+            onCheckedChange = { enabled ->
+                HardcorePreferences.set(key, enabled)
+                checked = enabled
+            }
+        )
     }
 }
 

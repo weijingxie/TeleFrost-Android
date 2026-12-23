@@ -74,11 +74,11 @@ class FrostTranslationController(
 
     override fun resolveInitialLocale(): String = currentConfig.defaultUiLocale
 
-    override fun isCustomTranslationEnabled(): Boolean = true
+    override fun isCustomTranslationEnabled(): Boolean = com.telefrost.customui.settings.HardcorePreferences.enabled("quick_translation")
 
-    override fun shouldUnlockAutoTranslate(): Boolean = true
+    override fun shouldUnlockAutoTranslate(): Boolean = isCustomTranslationEnabled()
 
-    override fun shouldForceShowManualTranslate(): Boolean = true
+    override fun shouldForceShowManualTranslate(): Boolean = isCustomTranslationEnabled()
 
     override fun shouldKeepOriginalText(): Boolean = currentConfig.keepOriginalText
 
@@ -168,9 +168,9 @@ class FrostTranslationController(
         return manager.getBotButtonTranslation(dialogId, messageId, row, col, originalText)
     }
 
-    override fun isInlineTranslateButtonEnabled(): Boolean = currentConfig.showInlineTranslateButton
+    override fun isInlineTranslateButtonEnabled(): Boolean = isCustomTranslationEnabled() && currentConfig.showInlineTranslateButton
 
-    override fun isUiFallbackTranslateButtonEnabled(): Boolean = currentConfig.showUiFallbackTranslateButton
+    override fun isUiFallbackTranslateButtonEnabled(): Boolean = isCustomTranslationEnabled() && currentConfig.showUiFallbackTranslateButton
 
     override fun attachChatTranslateUi(
         activity: Activity,

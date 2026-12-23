@@ -8648,7 +8648,10 @@ public class MessagesController extends BaseController implements NotificationCe
         SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            // [CUSTOM_HOOK: hide_online]
+            if (!ignoreSetOnline && !CustomHookBridge.hardcoreSettings().enabled("hide_online")
+                    && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+                // [/CUSTOM_HOOK]
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
@@ -9519,6 +9522,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
+        // [CUSTOM_HOOK: hide_typing]
+        if (!DialogObject.isEncryptedDialog(dialogId) && CustomHookBridge.hardcoreSettings().enabled("hide_typing")) {
+            return false;
+        }
+        // [/CUSTOM_HOOK]
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
             return false;
         }
@@ -12725,6 +12733,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        // [CUSTOM_HOOK: hide_read_receipts]
+        if (!DialogObject.isEncryptedDialog(task.dialogId) && CustomHookBridge.hardcoreSettings().enabled("hide_read")) {
+            return;
+        }
+        // [/CUSTOM_HOOK]
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -19294,6 +19307,18 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseIntArray markAsReadMessagesOutboxFinal = markAsReadMessagesOutbox;
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessagesFinal = markContentAsReadMessages;
         SparseIntArray markAsReadEncryptedFinal = markAsReadEncrypted;
+        // [CUSTOM_HOOK: local_recalled_messages]
+        final boolean retainedServerDeletions = deletedMessages != null
+                && CustomHookBridge.hardcoreSettings().enabled("retain_recalled");
+        if (retainedServerDeletions) {
+            for (int a = deletedMessages.size() - 1; a >= 0; a--) {
+                final ArrayList<Integer> ids = deletedMessages.valueAt(a);
+                getMessagesStorage().removeRetainedFromServerDeletion(deletedMessages.keyAt(a), ids);
+                if (ids.isEmpty()) deletedMessages.removeAt(a);
+            }
+            if (deletedMessages.size() == 0) deletedMessages = null;
+        }
+        // [/CUSTOM_HOOK]
         LongSparseArray<ArrayList<Integer>> deletedMessagesFinal = deletedMessages;
         LongSparseArray<ArrayList<Integer>> deletedQuickRepliesMessagesFinal = deletedQuickReplyMessages;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesFinal = scheduledDeletedMessages;
@@ -19301,6 +19326,11 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseIntArray clearHistoryMessagesFinal = clearHistoryMessages;
         getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
             int updateMask = 0;
+            // [CUSTOM_HOOK: local_recalled_messages]
+            if (retainedServerDeletions) {
+                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_MESSAGE_TEXT);
+            }
+            // [/CUSTOM_HOOK]
             if (markAsReadMessagesInboxFinal != null || markAsReadMessagesOutboxFinal != null) {
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesRead, markAsReadMessagesInboxFinal, markAsReadMessagesOutboxFinal);
                 if (markAsReadMessagesInboxFinal != null) {
@@ -19904,6 +19934,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
+        // [CUSTOM_HOOK: hide_sponsored_channels]
+        if (dialogId < 0 && CustomHookBridge.hardcoreSettings().enabled("hide_sponsored")) return null;
+        // [/CUSTOM_HOOK]
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;

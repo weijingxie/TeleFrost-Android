@@ -24,6 +24,24 @@ import androidx.annotation.Nullable;
  */
 public final class CustomHookBridge {
 
+    // [CUSTOM_HOOK: hardcore_settings]
+    public interface HardcoreSettingsDelegate {
+        default boolean enabled(String key) { return false; }
+        default void rememberRecall(int account, long dialogId, int messageId) {}
+        default boolean wasRecalled(int account, long dialogId, int messageId) { return false; }
+    }
+
+    private static volatile HardcoreSettingsDelegate hardcore = new HardcoreSettingsDelegate() {};
+
+    public static void setHardcoreSettings(@NonNull HardcoreSettingsDelegate delegate) {
+        hardcore = delegate;
+    }
+
+    public static HardcoreSettingsDelegate hardcoreSettings() {
+        return hardcore;
+    }
+    // [/CUSTOM_HOOK]
+
     public interface AppLifecycleDelegate {
         void onAppCreated(@NonNull Application application);
 

@@ -23284,6 +23284,12 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.updateInterfaces) {
             int updateMask = (Integer) args[0];
+            // [CUSTOM_HOOK: local_recalled_messages]
+            if ((updateMask & MessagesController.UPDATE_MASK_MESSAGE_TEXT) != 0) {
+                updateVisibleRows(message -> message != null && org.telegram.messenger.CustomHookBridge.hardcoreSettings()
+                        .wasRecalled(currentAccount, message.getDialogId(), message.getId()));
+            }
+            // [/CUSTOM_HOOK]
             if ((updateMask & MessagesController.UPDATE_MASK_NAME) != 0 || (updateMask & MessagesController.UPDATE_MASK_CHAT_NAME) != 0 || (updateMask & MessagesController.UPDATE_MASK_EMOJI_STATUS) != 0) {
                 if (currentChat != null) {
                     TLRPC.Chat chat = getMessagesController().getChat(currentChat.id);

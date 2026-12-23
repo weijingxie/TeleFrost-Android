@@ -8770,6 +8770,69 @@ public class MessagesStorage extends BaseController {
         return result[0];
     }
 
+    // [CUSTOM_HOOK: local_recalled_messages]
+    public void removeRetainedFromServerDeletion(long dialogId, ArrayList<Integer> ids) {
+        if (ids.isEmpty() || DialogObject.isEncryptedDialog(dialogId)) return;
+        final CountDownLatch done = new CountDownLatch(1);
+        final ArrayList<Integer> candidates = new ArrayList<>(ids);
+        final java.util.HashMap<Integer, Long> retained = new java.util.HashMap<>();
+        Runnable readRows = () -> {
+            try {
+                for (int start = 0; start < candidates.size(); start += 400) {
+                    final String mids = TextUtils.join(",", candidates.subList(start, Math.min(candidates.size(), start + 400)));
+                    final String peer = dialogId == 0 ? "" : " AND uid = " + dialogId;
+                    SQLiteCursor cursor = database.queryFinalized(
+                            "SELECT uid, mid, data FROM messages_v2 WHERE mid IN (" + mids + ")" + peer);
+                    try {
+                        while (cursor.next()) {
+                            final long peerId = cursor.longValue(0);
+                            if (DialogObject.isEncryptedDialog(peerId) || getMessagesController().isPeerNoForwards(peerId)) continue;
+                            NativeByteBuffer buffer = cursor.byteBufferValue(2);
+                            if (buffer == null) continue;
+                            TLRPC.Message message;
+                            try {
+                                message = TLRPC.Message.TLdeserialize(buffer, buffer.readInt32(false), false);
+                            } finally {
+                                buffer.reuse();
+                            }
+                            if (!(message instanceof TLRPC.TL_message) || message.out || message.noforwards
+                                    || message.ttl != 0 || message.ttl_period != 0
+                                    || message.media != null && message.media.ttl_seconds != 0
+                                    || dialogId == 0 && message.peer_id instanceof TLRPC.TL_peerChannel) {
+                                continue;
+                            }
+                            final int mid = cursor.intValue(1);
+                            retained.put(mid, peerId);
+                        }
+                    } finally {
+                        cursor.dispose();
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                retained.clear();
+            } finally {
+                done.countDown();
+            }
+        };
+        if (Thread.currentThread() == storageQueue) {
+            readRows.run();
+        } else {
+            storageQueue.postRunnable(readRows);
+            try {
+                done.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        for (java.util.Map.Entry<Integer, Long> entry : retained.entrySet()) {
+            CustomHookBridge.hardcoreSettings().rememberRecall(currentAccount, entry.getValue(), entry.getKey());
+        }
+        ids.removeAll(retained.keySet());
+    }
+    // [/CUSTOM_HOOK]
+
     public TLRPC.Message getMessage(long dialogId, long msgId) {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         AtomicReference<TLRPC.Message> ref = new AtomicReference<>();

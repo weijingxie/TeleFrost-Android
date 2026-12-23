@@ -7,6 +7,7 @@ import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
 import com.telefrost.customui.nav.FrostDialogsFilterController
 import com.telefrost.customui.nav.FrostNavigationController
+import com.telefrost.customui.settings.HardcorePreferences
 import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostThemeInterceptor
 import com.telefrost.customui.skin.SkinDebugReceiver
@@ -65,6 +66,7 @@ object CustomHookBootstrap {
             return
         }
 
+        CustomHookBridge.setHardcoreSettings(HardcorePreferences)
         val repo = ConfigRepository.create(application)
         repository = repo
 

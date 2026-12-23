@@ -200,6 +200,9 @@ public class MessagePreviewParams {
         this.isSecret = secret;
         this.noforwards = secret || noforwards;
         this.monoforum = monoforum;
+        // [CUSTOM_HOOK: default_forward_attribution]
+        hideForwardSendersName = !this.noforwards && CustomHookBridge.hardcoreSettings().enabled("hide_forward_source");
+        // [/CUSTOM_HOOK]
     }
 
     public void updateReply(MessageObject replyMessageObject, MessageObject.GroupedMessages group, long dialogId, ChatActivity.ReplyQuote replyQuote) {
