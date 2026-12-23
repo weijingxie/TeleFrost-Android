@@ -35,7 +35,7 @@
         android:name="org.telegram.messenger.ApplicationLoaderImpl"
         android:icon="@mipmap/ic_frost_launcher"
         android:roundIcon="@mipmap/ic_frost_launcher"
-        android:label="@string/AppName"
+        android:label="@string/telefrost_launcher_name"
         android:theme="@style/Theme.TMessages.Start"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -50,6 +50,12 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <activity-alias
+            android:name="org.telegram.messenger.DefaultIcon"
+            android:icon="@mipmap/ic_frost_launcher"
+            android:label="@string/telefrost_launcher_name"
+            android:targetActivity="org.telegram.ui.LaunchActivity" />
 
         <uses-library
             android:name="com.google.android.maps"
