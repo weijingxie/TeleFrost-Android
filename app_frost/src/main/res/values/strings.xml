@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Kept out of TelegramStringsTask resource-shrinker discard list by exact official keys. -->
-    <string name="telefrost_launcher_name" translatable="false">TeleFrost</string>
     <string name="AppName">TeleFrost</string>
     <string name="AppNameBeta">TeleFrost Beta</string>
 </resources>

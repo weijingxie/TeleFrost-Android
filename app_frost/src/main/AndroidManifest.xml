@@ -35,7 +35,7 @@
         android:name="org.telegram.messenger.ApplicationLoaderImpl"
         android:icon="@mipmap/ic_frost_launcher"
         android:roundIcon="@mipmap/ic_frost_launcher"
-        android:label="@string/telefrost_launcher_name"
+        android:label="@string/AppName"
         android:theme="@style/Theme.TMessages.Start"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -54,7 +54,7 @@
         <activity-alias
             android:name="org.telegram.messenger.DefaultIcon"
             android:icon="@mipmap/ic_frost_launcher"
-            android:label="@string/telefrost_launcher_name"
+            android:label="@string/AppName"
             android:targetActivity="org.telegram.ui.LaunchActivity" />
 
         <uses-library
