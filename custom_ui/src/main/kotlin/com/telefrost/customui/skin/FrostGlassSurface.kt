@@ -42,7 +42,8 @@ fun Modifier.frostGlassSurface(
     shape: Shape? = null,
     isNavigationChrome: Boolean = false,
     skin: SkinConfig? = null,
-    darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme())
+    darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
+    minimumSurfaceAlpha: Float = 0f
 ): Modifier {
     val liveSkin by CustomHookBootstrap.skinConfig.collectAsState()
     val effectiveSkin = skin ?: liveSkin
@@ -56,7 +57,7 @@ fun Modifier.frostGlassSurface(
     val surfaceAlpha = if (isNavigationChrome) {
         (effectiveSkin.glass.surfaceAlpha + 0.14f).coerceIn(0.45f, 0.88f)
     } else {
-        effectiveSkin.glass.surfaceAlpha.coerceIn(0.28f, 0.82f)
+        effectiveSkin.glass.surfaceAlpha.coerceIn(0.28f, 0.82f).coerceAtLeast(minimumSurfaceAlpha)
     }
     val blurRadiusDp: Dp = if (isNavigationChrome) {
         effectiveSkin.glass.navBlurRadiusDp.dp
@@ -107,6 +108,7 @@ fun FrostGlassCard(
     hazeState: HazeState? = null,
     cornerRadius: Dp? = null,
     darkTheme: Boolean = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(isSystemInDarkTheme()),
+    minimumSurfaceAlpha: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
@@ -114,7 +116,8 @@ fun FrostGlassCard(
             hazeState = hazeState,
             shape = cornerRadius?.let { RoundedCornerShape(it) },
             isNavigationChrome = false,
-            darkTheme = darkTheme
+            darkTheme = darkTheme,
+            minimumSurfaceAlpha = minimumSurfaceAlpha
         ),
         content = content
     )

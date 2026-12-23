@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -39,13 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.host.ComposeHostFragment
-import com.telefrost.customui.skin.FrostGlassCard
 import java.text.Collator
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -132,58 +134,78 @@ class FrostDirectoryFragment : ComposeHostFragment() {
             verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("联系人与发现", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton({ manage = true }, enabled = !busy) { Text("管理 Bot") }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("搜群组、频道或资源") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { runSearch() })
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    bots.forEach { bot ->
-                        FilterChip(
-                            selected = selected == bot,
-                            enabled = !busy,
-                            onClick = {
-                                selected = bot
-                                botData.writeSelected(bot)
-                                page = null
-                                info = null
-                            },
-                            label = { Text("@$bot") },
-                            modifier = Modifier.padding(end = 5.dp)
-                        )
+                FrostTabPanel {
+                    FrostTabTitle("联系人与发现")
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("搜群组、频道或资源") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runSearch() })
+                    )
+                    if (bots.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            bots.forEach { bot ->
+                                FilterChip(
+                                    selected = selected == bot,
+                                    enabled = !busy,
+                                    onClick = {
+                                        selected = bot
+                                        botData.writeSelected(bot)
+                                        page = null
+                                        info = null
+                                    },
+                                    label = { Text("@$bot") }
+                                )
+                            }
+                        }
                     }
-                    TextButton(runSearch, enabled = !busy && selected != null && query.isNotBlank()) { Text("搜索") }
-                }
-                when {
-                    bots.isEmpty() -> Text("添加一个搜群 Bot 后即可搜索。")
-                    busy -> Text("正在等待 Bot 回复…")
-                    info != null -> Text(info.orEmpty())
-                    page != null && page?.results.isNullOrEmpty() -> Text("暂无符合条件的 Telegram 链接。")
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (bots.isEmpty()) {
+                            Text(
+                                "添加一个搜群 Bot 后即可搜索。",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FilledTonalButton({ manage = true }) { Text("管理 Bot") }
+                        } else {
+                            TextButton({ manage = true }, enabled = !busy) { Text("管理 Bot") }
+                            FilledTonalButton(runSearch, enabled = !busy && selected != null && query.isNotBlank()) { Text("搜索") }
+                        }
+                    }
+                    val status = when {
+                        busy -> "正在等待 Bot 回复…"
+                        info != null -> info
+                        page != null && page?.results.isNullOrEmpty() -> "暂无符合条件的 Telegram 链接。"
+                        else -> null
+                    }
+                    if (status != null) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(page?.results.orEmpty(), key = { "result:${it.url}" }) { result ->
-                FrostGlassCard(Modifier.fillMaxWidth().clickable {
+                FrostTabPanel(Modifier.clickable {
                     parentActivity?.let { Browser.openUrl(it, result.url) }
                 }) {
-                    Column(Modifier.padding(11.dp)) {
-                        Text(result.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(result.category, style = MaterialTheme.typography.labelMedium)
-                        Text(result.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
-                    }
+                    Text(result.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(result.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(result.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                 }
             }
             item {
                 val current = page
                 val next = current?.next
-                if (current != null && next != null) TextButton(onClick = {
+                if (current != null && next != null) FilledTonalButton(onClick = {
                     if (!busy) {
                         busy = true
                         info = null
@@ -201,22 +223,34 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                         }
                     }
                 }, enabled = !busy) { Text("下一页") }
-                Text("分类目录", style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    DirectoryKind.entries.forEach {
-                        FilterChip(kind == it, { kind = it }, { Text(it.label) }, Modifier.padding(end = 6.dp))
+                FrostTabPanel {
+                    Text("分类目录", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DirectoryKind.entries.forEach {
+                            FilterChip(kind == it, { kind = it }, { Text(it.label) })
+                        }
                     }
+                    OutlinedTextField(
+                        filter, { filter = it }, Modifier.fillMaxWidth(),
+                        label = { Text("查找目录") }, shape = RoundedCornerShape(16.dp), singleLine = true
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(!byActivity, { byActivity = false }, { Text("按名称") })
+                        FilterChip(byActivity, { byActivity = true }, { Text("按最近活跃") })
+                    }
+                    if (directory.isEmpty()) Text("没有匹配的${kind.label}。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    FilterChip(!byActivity, { byActivity = false }, { Text("按名称") }, Modifier.padding(end = 6.dp))
-                    FilterChip(byActivity, { byActivity = true }, { Text("按最近活跃") })
-                }
-                OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text("查找目录") }, singleLine = true)
-                if (directory.isEmpty()) Text("没有匹配的${kind.label}。")
             }
             items(directory, key = { "peer:${it.id}" }) { entry ->
-                FrostGlassCard(Modifier.fillMaxWidth().clickable { openChat(entry.id) }) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 12.dp),
+                FrostTabPanel(Modifier.clickable { openChat(entry.id) },
+                    padding = PaddingValues(horizontal = 12.dp, vertical = if (compact) 7.dp else 12.dp)) {
+                    Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         AndroidView(
                             modifier = Modifier.size(36.dp),
@@ -232,7 +266,9 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                         )
                         Column(Modifier.weight(1f)) {
                             Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            entry.handle?.let { Text("@$it", style = MaterialTheme.typography.labelSmall) }
+                            entry.handle?.let {
+                                Text("@$it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -259,10 +295,11 @@ class FrostDirectoryFragment : ComposeHostFragment() {
             onDismissRequest = close,
             title = { Text("搜群 Bot 设置") },
             text = {
-                LazyColumn(Modifier.height(390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(Modifier.heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
                         OutlinedTextField(input, { input = it; invalid = false }, Modifier.fillMaxWidth(),
-                            label = { Text("@bot_username") }, singleLine = true, isError = invalid)
+                            label = { Text("@bot_username") }, singleLine = true, isError = invalid,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false))
                         TextButton(onClick = {
                             val name = data.normalizeUsername(input)
                             if (name == null) invalid = true else {

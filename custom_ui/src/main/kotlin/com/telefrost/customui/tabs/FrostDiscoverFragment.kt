@@ -28,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,7 +56,6 @@ import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.settings.HardcorePreferences
-import com.telefrost.customui.skin.FrostGlassCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -132,35 +134,51 @@ class FrostDiscoverFragment : ComposeHostFragment() {
             loading = false
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
-        ) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("情报流", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { sourceEditor = true }) { Text("来源") }
+        val visibleFeed = feed.filter { !hideRead || it.key !in read }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            FrostTabPanel(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FrostTabTitle("情报流", Modifier.weight(1f))
                     TextButton(onClick = { toolbox = true }) { Text("工具箱") }
+                    FilledTonalButton(onClick = { sourceEditor = true }) { Text("来源") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("隐藏已读", Modifier.weight(1f))
-                    Switch(hideRead, { hideRead = it; repo.saveHideSeen(it) })
-                    TextButton(onClick = { refresh++ }, enabled = !loading) { Text("刷新") }
-                }
-                when {
-                    loading -> Text("正在更新情报")
-                    sources.isEmpty() -> Text("在「来源」中选择频道或文件夹。")
-                    incomplete -> Text("部分来源暂不可用，显示已缓存的最新消息。")
-                    feed.isEmpty() -> Text("所选来源暂无新消息。")
+                    Switch(
+                        checked = hideRead,
+                        onCheckedChange = { hideRead = it; repo.saveHideSeen(it) },
+                        modifier = Modifier.semantics { contentDescription = "隐藏已读情报" }
+                    )
+                    TextButton(onClick = { refresh++ }, enabled = !loading && sources.isNotEmpty()) { Text("刷新") }
                 }
             }
-            items(feed.filter { !hideRead || it.key !in read }, key = { it.key }) { entry ->
-                val message = entry.message
-                val body = message.feedText()
-                val canShare = canShare(message)
-                FrostGlassCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 13.dp, vertical = if (compact) 8.dp else 13.dp)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
+            ) {
+                val status = when {
+                    loading -> "正在更新情报…"
+                    sources.isEmpty() -> "在「来源」中选择频道或文件夹。"
+                    incomplete -> "部分来源暂不可用，显示已缓存的最新消息。"
+                    feed.isEmpty() -> "所选来源暂无新消息。"
+                    visibleFeed.isEmpty() -> "已隐藏全部已读情报。"
+                    else -> null
+                }
+                if (status != null) item {
+                    FrostTabPanel {
+                        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(visibleFeed, key = { it.key }) { entry ->
+                    val message = entry.message
+                    val body = message.feedText()
+                    val canShare = canShare(message)
+                    FrostTabPanel(padding = PaddingValues(horizontal = 13.dp, vertical = if (compact) 8.dp else 13.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AndroidView(
                                 modifier = Modifier.size(34.dp),
@@ -171,8 +189,12 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                 }
                             )
                             Text(entry.channel.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                .format(Date(message.messageOwner.date.toLong() * 1000)), style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                    .format(Date(message.messageOwner.date.toLong() * 1000)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Column(Modifier.fillMaxWidth().clickable { openOriginal(message) }.padding(top = 8.dp)) {
                             MessagePreview(message)

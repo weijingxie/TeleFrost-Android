@@ -2,17 +2,20 @@ package com.telefrost.customui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.skin.ContrastGuard
 
 private val DefaultFrostBlue = Color(0xFF4A90E2)
 
@@ -59,8 +62,10 @@ fun FrostComposeTheme(
         )
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    val primaryInk = Color(if (darkTheme) ContrastGuard.DARK_INK_PRIMARY else ContrastGuard.LIGHT_INK_PRIMARY)
+    val secondaryInk = Color(if (darkTheme) ContrastGuard.DARK_INK_SECONDARY else ContrastGuard.LIGHT_INK_SECONDARY)
+    MaterialTheme(colorScheme = colorScheme.copy(onSurface = primaryInk, onSurfaceVariant = secondaryInk)) {
+        // Compose tabs sit over a native wallpaper and have no outer Material Surface.
+        CompositionLocalProvider(LocalContentColor provides primaryInk, content = content)
+    }
 }
