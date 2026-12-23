@@ -42,6 +42,10 @@ class ConfigRepository(
         ConfigJson.decodeHardcoreModsConfigOrDefault(prefs[KEY_HARDCORE_MODS_JSON])
     }
 
+    val intelFeedConfigFlow: Flow<IntelFeedConfig> = safePreferences.map { prefs ->
+        ConfigJson.decodeIntelFeedConfigOrDefault(prefs[KEY_INTEL_FEED_JSON])
+    }
+
     suspend fun saveSkinConfig(config: SkinConfig) {
         val sanitized = config.sanitized()
         dataStore.edit { prefs ->
@@ -87,11 +91,20 @@ class ConfigRepository(
         }
     }
 
+    suspend fun updateIntelFeedConfig(transform: (IntelFeedConfig) -> IntelFeedConfig) {
+        dataStore.edit { prefs ->
+            val current = ConfigJson.decodeIntelFeedConfigOrDefault(prefs[KEY_INTEL_FEED_JSON])
+            val updated = transform(current).sanitized()
+            prefs[KEY_INTEL_FEED_JSON] = ConfigJson.encodeIntelFeedConfig(updated)
+        }
+    }
+
     suspend fun resetToDefaults() {
         dataStore.edit { prefs ->
             prefs[KEY_SKIN_CONFIG_JSON] = ConfigJson.encodeSkinConfig(SkinConfig())
             prefs[KEY_TRANSLATION_CONFIG_JSON] = ConfigJson.encodeTranslationConfig(TranslationConfig())
             prefs[KEY_HARDCORE_MODS_JSON] = ConfigJson.encodeHardcoreModsConfig(HardcoreModsConfig())
+            prefs[KEY_INTEL_FEED_JSON] = ConfigJson.encodeIntelFeedConfig(IntelFeedConfig())
         }
     }
 
@@ -120,6 +133,7 @@ class ConfigRepository(
         internal val KEY_SKIN_CONFIG_JSON = stringPreferencesKey("skin_config_json")
         internal val KEY_TRANSLATION_CONFIG_JSON = stringPreferencesKey("translation_config_json")
         internal val KEY_HARDCORE_MODS_JSON = stringPreferencesKey("hardcore_mods_config_json")
+        internal val KEY_INTEL_FEED_JSON = stringPreferencesKey("intel_feed_config_json")
         internal val KEY_BUNDLED_PORTRAIT_APPLIED = booleanPreferencesKey("bundled_portrait_v2_applied")
 
         fun create(context: Context): ConfigRepository {

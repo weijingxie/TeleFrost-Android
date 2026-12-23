@@ -59,4 +59,19 @@ object ConfigJson {
             HardcoreModsConfig()
         }
     }
+
+    fun encodeIntelFeedConfig(config: IntelFeedConfig): String {
+        return instance.encodeToString(IntelFeedConfig.serializer(), config.sanitized())
+    }
+
+    fun decodeIntelFeedConfigOrDefault(raw: String?): IntelFeedConfig {
+        if (raw.isNullOrBlank()) return IntelFeedConfig()
+        return try {
+            instance.decodeFromString(IntelFeedConfig.serializer(), raw).sanitized()
+        } catch (_: SerializationException) {
+            IntelFeedConfig()
+        } catch (_: IllegalArgumentException) {
+            IntelFeedConfig()
+        }
+    }
 }

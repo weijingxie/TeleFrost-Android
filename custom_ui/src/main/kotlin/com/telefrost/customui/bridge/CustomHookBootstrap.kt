@@ -4,6 +4,7 @@ import android.app.Application
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ConfigRepository
 import com.telefrost.customui.config.HardcoreModsConfig
+import com.telefrost.customui.config.IntelFeedConfig
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
 import com.telefrost.customui.mods.FrostHardcoreModsController
@@ -69,6 +70,9 @@ object CustomHookBootstrap {
     private val _hardcoreModsConfig = MutableStateFlow(HardcoreModsConfig())
     val hardcoreModsConfig: StateFlow<HardcoreModsConfig> = _hardcoreModsConfig.asStateFlow()
 
+    private val _intelFeedConfig = MutableStateFlow(IntelFeedConfig())
+    val intelFeedConfig: StateFlow<IntelFeedConfig> = _intelFeedConfig.asStateFlow()
+
     @JvmStatic
     fun install(application: Application) {
         if (!installed.compareAndSet(false, true)) {
@@ -129,6 +133,11 @@ object CustomHookBootstrap {
                 modsController.onConfigUpdated(config)
             }
         }
+        scope.launch {
+            repo.intelFeedConfigFlow.collect { config ->
+                _intelFeedConfig.value = config
+            }
+        }
 
         val appLifecycleDelegate = object : CustomHookBridge.AppLifecycleDelegate {
             override fun onAppCreated(app: Application) {
@@ -177,4 +186,6 @@ object CustomHookBootstrap {
     fun currentTranslationConfig(): TranslationConfig = _translationConfig.value
 
     fun currentHardcoreModsConfig(): HardcoreModsConfig = _hardcoreModsConfig.value
+
+    fun currentIntelFeedConfig(): IntelFeedConfig = _intelFeedConfig.value
 }
