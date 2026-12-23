@@ -277,7 +277,8 @@ object IntelFeedRepository {
 
             val title = when (category) {
                 CloudFileCategory.APK,
-                CloudFileCategory.DOCUMENT -> fileName ?: text.ifBlank { "未命名文件" }
+                CloudFileCategory.DOCUMENT,
+                CloudFileCategory.ALL -> fileName ?: text.ifBlank { "未命名文件" }
                 CloudFileCategory.VIDEO -> fileName ?: text.ifBlank { "视频文件" }
                 CloudFileCategory.PHOTO -> text.ifBlank { "图片 #${msgObj.id}" }
                 CloudFileCategory.LINK -> {
