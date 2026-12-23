@@ -196,9 +196,11 @@ object FrostWallpaperCropDialog {
     private fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? {
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
+            val boundsStream = context.contentResolver.openInputStream(uri) ?: return null
+            boundsStream.use {
+                // decodeStream with inJustDecodeBounds=true always returns null; only inspect bounds.
                 BitmapFactory.decodeStream(it, null, bounds)
-            } ?: return null
+            }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
             var sampleSize = 1

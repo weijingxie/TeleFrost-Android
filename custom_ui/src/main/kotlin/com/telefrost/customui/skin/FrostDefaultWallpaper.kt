@@ -103,9 +103,12 @@ object FrostDefaultWallpaper {
         maxDim: Int
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { stream ->
+        val boundsStream = openStream() ?: return null
+        boundsStream.use { stream ->
+            // Note: decodeStream with inJustDecodeBounds=true ALWAYS returns null by Android spec;
+            // never chain `?: return null` on its return value.
             BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: return null
+        }
 
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
@@ -119,7 +122,8 @@ object FrostDefaultWallpaper {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return openStream()?.use { stream ->
+        val decodeStream = openStream() ?: return null
+        return decodeStream.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         }
     }
