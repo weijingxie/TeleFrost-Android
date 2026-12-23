@@ -74,6 +74,8 @@ import com.telefrost.customui.config.DiscoverSearchConfig
 import com.telefrost.customui.config.SearchBotProfile
 import com.telefrost.customui.discover.BotSearchOutcome
 import com.telefrost.customui.discover.ChinesePinyinSorter
+import com.telefrost.customui.discover.CuratedChannelItem
+import com.telefrost.customui.discover.CuratedChannelsCard
 import com.telefrost.customui.discover.DirectoryCategory
 import com.telefrost.customui.discover.DirectoryEntry
 import com.telefrost.customui.discover.DirectorySnapshot
@@ -86,6 +88,7 @@ import com.telefrost.customui.discover.SearchResultType
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.skin.FrostGlassCard
 import com.telefrost.customui.skin.LayoutDensityPolicy
+import com.telefrost.customui.ui.FrostTelegramAvatar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
@@ -355,8 +358,8 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
 
         // Precompute LazyColumn anchor indices for Pinyin quick-jump bar
         val fixedItemsBeforeDirectory = remember(searchState.visible) {
-            // header(1) + search_engine_card(1) + optional search_results_card(0/1) + dir_header_card(1)
-            if (searchState.visible) 4 else 3
+            // header(1) + search_engine_card(1) + optional search_results_card(0/1) + curated_card(1) + dir_header_card(1)
+            if (searchState.visible) 5 else 4
         }
         val letterToIndex = remember(pinyinSections, fixedItemsBeforeDirectory) {
             val map = LinkedHashMap<Char, Int>()
@@ -878,6 +881,26 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                     }
                 }
 
+                // 3.5 Curated AI / Deals / Freebie Channels & One-Tap Hot Search
+                item(key = "curated_channels_card") {
+                    CuratedChannelsCard(
+                        title = "精选频道推荐（AI 情报 / 比价 / 羊毛）",
+                        subtitle = "展开即可预览订阅，或点下方热词用搜群引擎全网直搜",
+                        collapsible = true,
+                        initiallyExpanded = false,
+                        hazeState = hazeState,
+                        darkTheme = dark,
+                        accent = accent,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onOpenChannel = { item -> openCuratedChannel(context, item) },
+                        onQuickSearchKeyword = { kw ->
+                            searchInput = kw
+                            runBotSearch(queryOverride = kw)
+                        }
+                    )
+                }
+
                 // 4. Directory Section Controls Card (4 Categories + Local Filter + Sort Switcher + Quick Pinyin Jump Bar)
                 item(key = "directory_controls_card") {
                     FrostGlassCard(
@@ -1108,6 +1131,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                         }
                         items(sectionItems, key = { "py_${it.category.name}_${it.isUser}_${it.id}" }) { entry ->
                             DirectoryEntryCard(
+                                account = currentAccount,
                                 entry = entry,
                                 showActivityBadge = false,
                                 hazeState = hazeState,
@@ -1122,6 +1146,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                 } else {
                     items(activitySorted, key = { "act_${it.category.name}_${it.isUser}_${it.id}" }) { entry ->
                         DirectoryEntryCard(
+                            account = currentAccount,
                             entry = entry,
                             showActivityBadge = true,
                             hazeState = hazeState,
@@ -1213,6 +1238,17 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
             else putLong("chat_id", entry.id)
         }
         presentFragment(ChatActivity(args))
+    }
+
+    private fun openCuratedChannel(context: android.content.Context, item: CuratedChannelItem) {
+        runCatching {
+            AccountInstance.getInstance(currentAccount).messagesController
+                .openByUserName(item.username, this, 0)
+        }.onFailure {
+            runCatching {
+                org.telegram.messenger.browser.Browser.openUrl(context, "https://t.me/${item.username}")
+            }
+        }
     }
 }
 
@@ -1306,6 +1342,7 @@ private fun SearchResultRow(
 
 @Composable
 private fun DirectoryEntryCard(
+    account: Int,
     entry: DirectoryEntry,
     showActivityBadge: Boolean,
     hazeState: HazeState,
@@ -1328,25 +1365,13 @@ private fun DirectoryEntryCard(
                 .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = if (darkTheme) 0.26f else 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = when (entry.category) {
-                        DirectoryCategory.CONTACTS -> Icons.Rounded.Person
-                        DirectoryCategory.GROUPS -> Icons.Rounded.Groups
-                        DirectoryCategory.CHANNELS -> Icons.Rounded.Campaign
-                        DirectoryCategory.BOTS -> Icons.Rounded.SmartToy
-                    },
-                    contentDescription = null,
-                    tint = if (darkTheme) Color(0xFF7DD3FC) else accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            FrostTelegramAvatar(
+                account = account,
+                entityId = entry.id,
+                isUser = entry.isUser,
+                fallbackTitle = entry.title,
+                size = 40.dp
+            )
             Spacer(modifier = Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.IntelSourceMode
+import com.telefrost.customui.discover.CuratedChannelItem
+import com.telefrost.customui.discover.CuratedChannelsCard
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.intel.FrostCloudToolboxDrawer
 import com.telefrost.customui.intel.IntelChannelOption
@@ -78,11 +80,14 @@ import com.telefrost.customui.intel.IntelFolderOption
 import com.telefrost.customui.intel.NetdiskLinkParser
 import com.telefrost.customui.skin.FrostGlassCard
 import com.telefrost.customui.skin.LayoutDensityPolicy
+import com.telefrost.customui.ui.FrostTelegramAvatar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
+import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.UserConfig
+import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.CacheControlActivity
 import org.telegram.ui.ChatActivity
@@ -462,7 +467,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (allChannels.isEmpty()) {
-                                        "前往 Tab 3「发现」搜索并加入感兴趣的频道，此处将自动聚合成信息流"
+                                        "点击下方精选频道预览并加入，或前往 Tab 3「发现」全网搜群，此处将自动聚合成信息流"
                                     } else {
                                         "可点右上角筛选数据源、关闭「隐藏已读」或刷新最新动态"
                                     },
@@ -472,6 +477,29 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                             }
                         }
                     }
+                    if (allChannels.isEmpty()) {
+                        item(key = "intel_empty_curated_channels") {
+                            CuratedChannelsCard(
+                                title = "精选频道推荐（点击预览并加入）",
+                                subtitle = "AI 情报 · 账号比价 · 论坛白嫖与羊毛抽奖，订阅后返回刷新即可聚合",
+                                collapsible = false,
+                                initiallyExpanded = true,
+                                hazeState = hazeState,
+                                darkTheme = dark,
+                                accent = accent,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText,
+                                onOpenChannel = { ch: CuratedChannelItem ->
+                                    runCatching {
+                                        AccountInstance.getInstance(currentAccount).messagesController
+                                            .openByUserName(ch.username, this@FrostIntelFeedFragment, 0)
+                                    }.onFailure {
+                                        runCatching { Browser.openUrl(context, "https://t.me/${ch.username}") }
+                                    }
+                                }
+                            )
+                        }
+                    }
                 } else {
                     items(visibleItems, key = { it.uniqueKey }) { item ->
                         val isRead = intelCfg.isItemRead(item.dialogId, item.messageId)
@@ -479,6 +507,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                         val isTranslating = translatingKeys[item.uniqueKey] == true
 
                         IntelFeedCard(
+                            account = currentAccount,
                             item = item,
                             isRead = isRead,
                             translatedText = translatedText,
@@ -637,6 +666,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
 
 @Composable
 private fun IntelFeedCard(
+    account: Int,
     item: IntelFeedItem,
     isRead: Boolean,
     translatedText: String?,
@@ -654,18 +684,6 @@ private fun IntelFeedCard(
     onTranslateToggle: () -> Unit,
     onCopyNetdisk: (com.telefrost.customui.intel.ExtractedNetdiskLink) -> Unit
 ) {
-    val avatarColor = remember(item.channelId) {
-        val palette = listOf(
-            Color(0xFF38BDF8),
-            Color(0xFF818CF8),
-            Color(0xFF34D399),
-            Color(0xFFF472B6),
-            Color(0xFFFBBF24),
-            Color(0xFF60A5FA)
-        )
-        palette[abs((item.channelId % palette.size).toInt())]
-    }
-
     FrostGlassCard(
         modifier = Modifier.fillMaxWidth(),
         hazeState = hazeState,
@@ -679,20 +697,13 @@ private fun IntelFeedCard(
                     .clickable(onClick = onOpenContext),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(avatarColor.copy(alpha = 0.28f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = item.channelTitle.take(1).uppercase(Locale.ROOT),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = avatarColor
-                    )
-                }
+                FrostTelegramAvatar(
+                    account = account,
+                    entityId = item.channelId,
+                    isUser = false,
+                    fallbackTitle = item.channelTitle,
+                    size = 34.dp
+                )
                 Spacer(modifier = Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

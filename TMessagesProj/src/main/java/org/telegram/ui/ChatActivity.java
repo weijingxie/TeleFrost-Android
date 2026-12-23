@@ -4647,9 +4647,11 @@ public class ChatActivity extends BaseFragment implements
             }
         }
 
-        if (BuildConfig.DEBUG_PRIVATE_VERSION && headerItem != null) {
+        // [CUSTOM-HOOK-START: FrostGram hide debug-only Dump Canvas menu item]
+        if (false && BuildConfig.DEBUG_PRIVATE_VERSION && headerItem != null) {
             headerItem.lazilyAddSubItem(888, R.drawable.menu_download_round, "Dump Canvas");
         }
+        // [CUSTOM-HOOK-END]
 
         actionModeViews.clear();
         selectedMessagesCountTextView = null;
