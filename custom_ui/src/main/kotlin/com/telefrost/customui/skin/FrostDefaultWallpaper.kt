@@ -98,9 +98,10 @@ object FrostDefaultWallpaper {
         maxDim: Int
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { stream ->
+        val boundsStream = openStream() ?: return null
+        boundsStream.use { stream ->
             BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: return null
+        }
 
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
