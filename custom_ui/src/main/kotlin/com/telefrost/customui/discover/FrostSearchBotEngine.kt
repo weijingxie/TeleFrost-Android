@@ -307,9 +307,9 @@ object FrostSearchBotEngine {
             item.type != SearchResultType.MESSAGE &&
             !url.contains('?')
 
-        if (isPlainUsernameLink && username != null) {
+        if (isPlainUsernameLink) {
             runCatching {
-                AccountInstance.getInstance(account).messagesController.openByUserName(username, fragment, 0)
+                AccountInstance.getInstance(account).messagesController.openByUserName(username!!, fragment, 0)
             }.onFailure {
                 runCatching { Browser.openUrl(context, url) }
             }
@@ -392,7 +392,7 @@ object FrostSearchBotEngine {
                     val list = args[1] as? ArrayList<MessageObject> ?: return@NotificationCenterDelegate
                     if (id == NotificationCenter.didReceiveNewMessages || id == NotificationCenter.replaceMessagesObjects) {
                         for (msg in list) {
-                            if (msg != null) handleCandidate(msg)
+                            handleCandidate(msg)
                         }
                     }
                 }

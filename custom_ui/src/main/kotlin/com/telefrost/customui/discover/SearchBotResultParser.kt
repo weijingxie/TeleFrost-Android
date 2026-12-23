@@ -116,7 +116,7 @@ object SearchBotResultParser {
     private val AT_HANDLE_REGEX = Regex("""(?<![A-Za-z0-9_])@([A-Za-z][A-Za-z0-9_]{3,31})\b""")
     private val LEADING_INDEX_REGEX = Regex("""^\s*(?:\d{1,3}[.、)）]\s*|[①②③④⑤⑥⑦⑧⑨⑩]\s*|[•·▪▫➤➔►▸]\s*)+""")
     private val MEMBER_COUNT_REGEX = Regex(
-        """(?i)(?:[-–—|｜·]\s*|\(\s*|（\s*|\s+)(\d+(?:\.\d+)?\s*[kKwWmM万千]|\d{1,3}(?:,\d{3})+|\d+\s*(?:人|成员|订阅|位|members?|subs?))(?:\s*[)）])?\s*$"""
+        """(?i)(?:[-–—|｜·]\s*|\(\s*|（\s*|\s+)(\d+(?:\.\d+)?\s*[kKwWmM万千]|\d{1,3}(?:,\d{3})+(?:\s*(?:人|成员|订阅|位|members?|subs?))?|\d+\s*(?:人|成员|订阅|位|members?|subs?))(?:\s*[)）])?\s*$"""
     )
     private val PAGE_HINT_REGEX = Regex("""(?:第\s*\d+\s*(?:/\s*\d+\s*)?页|\b\d{1,3}\s*/\s*\d{1,4}\b)""")
 
