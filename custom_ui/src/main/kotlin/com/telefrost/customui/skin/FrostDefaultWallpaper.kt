@@ -22,6 +22,15 @@ import kotlin.math.max
 object FrostDefaultWallpaper {
 
     const val DEFAULT_URI: String = "local://wallpapers/bg_main.webp"
+    const val PERSONAL_GLOBAL_URI = "local://wallpapers/private-global.jpg"
+    const val PERSONAL_CHAT_URI = "local://wallpapers/private-chat.jpg"
+
+    fun hasPersonalWallpapers(context: Context): Boolean = try {
+        val files = context.assets.list("wallpapers").orEmpty()
+        "private-global.jpg" in files && "private-chat.jpg" in files
+    } catch (_: java.io.IOException) {
+        false
+    }
     private const val MAX_DECODE_DIMENSION: Int = 1440
 
     fun loadOrGenerate(

@@ -62,6 +62,7 @@ internal class MessageCategoryBar(
             }
         }
         val switcher = button("账号")
+        switcher.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
         switcher.contentDescription = "切换账号"
         switcher.setOnClickListener { actions.switchAccount(it) }
         addView(switcher)
@@ -84,12 +85,17 @@ internal class MessageCategoryBar(
     }
 
     private fun updateColors() {
-        setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite))
+        val dark = Theme.isCurrentThemeDark()
+        val foreground = if (dark) 0xFFF5F9FF.toInt() else 0xFF152537.toInt()
+        val accent = if (dark) 0xFFC5E8FF.toInt() else 0xFF17446A.toInt()
+        val selectedFill = if (dark) 0xFF233E5A.toInt() else 0xFFD9EAF8.toInt()
+        setBackgroundColor(if (dark) 0xFF111C2D.toInt() else 0xFFF7FAFD.toInt())
+        getChildAt(1)?.let { (it as TextView).setTextColor(accent) }
         for (i in 0 until chips.childCount) {
             val chip = chips.getChildAt(i) as TextView
             chip.isSelected = i == active
-            chip.setTextColor(Theme.getColor(if (chip.isSelected) Theme.key_windowBackgroundWhiteBlueText else Theme.key_windowBackgroundWhiteGrayText))
-            chip.background = if (chip.isSelected) Theme.createRoundRectDrawable(dp(14f), Theme.getColor(Theme.key_actionBarActionModeDefaultSelector)) else null
+            chip.setTextColor(if (chip.isSelected) accent else foreground)
+            chip.background = if (chip.isSelected) Theme.createRoundRectDrawable(dp(14f), selectedFill) else null
         }
     }
 }

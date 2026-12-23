@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.PerformanceTier
+import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.skin.ContrastGuard
 import com.telefrost.customui.skin.GlobalWallpaperView
@@ -335,6 +336,12 @@ class FrostBottomDockView(
                     fillPaint.color = ContrastGuard.withAlpha(tintBase, tintAlpha)
                     canvas.drawRect(outerRect, fillPaint)
                 }
+            }
+
+            if (currentSkin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) {
+                val plate = if (isDarkTheme) 0xFF101B2B.toInt() else Color.WHITE
+                fillPaint.color = ContrastGuard.withAlpha(plate, 0.74f)
+                canvas.drawRect(outerRect, fillPaint)
             }
 
             // 2) Active indicator pill

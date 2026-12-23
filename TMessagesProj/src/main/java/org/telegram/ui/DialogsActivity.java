@@ -1784,6 +1784,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void dispatchDraw(Canvas canvas) {
             canvas.save();
+            // [CUSTOM_HOOK: pinned_message_category_bar]
+            final View categoryBar = parentPage.categoryBar;
+            if (categoryBar != null && categoryBar.getVisibility() == View.VISIBLE) {
+                final float barBottom = categoryBar.getY() + categoryBar.getHeight() - getY();
+                canvas.clipRect(0, barBottom, getWidth(), getHeight());
+            }
+            // [/CUSTOM_HOOK]
             if (rightFragmentOpenedProgress > 0) {
                 canvas.clipRect(0, 0, AndroidUtilities.lerp(getMeasuredWidth(), dp(RightSlidingDialogContainer.getRightPaddingSize()), rightFragmentOpenedProgress), getMeasuredHeight());
                 paint.setColor(getThemedColor(Theme.key_chats_pinnedOverlay));
@@ -2083,7 +2090,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 boolean show = parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && !searching && !actionModeFullyShowed;
                 parentPage.categoryBar.setVisibility(show ? View.VISIBLE : View.GONE);
                 if (show) {
-                    parentPage.categoryBar.setTranslationY(t + scrollYOffset);
+                    parentPage.categoryBar.setTranslationY(t);
                     t += dp(42);
                     additionalPadding += dp(42);
                 }
@@ -5756,7 +5763,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return false;
     }
 
+    // [CUSTOM_HOOK: pinned_message_category_bar]
+    private boolean isMessageCategoryHeaderPinned() {
+        return hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && folderId == 0
+                && communityId == 0 && !onlySelect && !searching
+                && org.telegram.messenger.CustomHookBridge.getNavigationShell().isCustomShellEnabled();
+    }
+    // [/CUSTOM_HOOK]
+
     private int getMaxScrollYOffsetWithoutSearch() {
+        // [CUSTOM_HOOK: pinned_message_category_bar]
+        if (isMessageCategoryHeaderPinned()) return 0;
+        // [/CUSTOM_HOOK]
         if (hasStories) {
             return dp(DialogStoriesCell.HEIGHT_IN_DP);
         } else {
@@ -5765,6 +5783,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int getMaxScrollYOffset() {
+        // [CUSTOM_HOOK: pinned_message_category_bar]
+        if (isMessageCategoryHeaderPinned()) return 0;
+        // [/CUSTOM_HOOK]
         if (hasStories) {
             return dp(DialogStoriesCell.HEIGHT_IN_DP) + dp(SEARCH_FIELD_HEIGHT);
         } else {
@@ -9001,15 +9022,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void setScrollY(float value) {
+        // [CUSTOM_HOOK: pinned_message_category_bar]
+        if (isMessageCategoryHeaderPinned()) value = 0;
+        // [/CUSTOM_HOOK]
         if (viewPages != null) {
             int glowOffset = viewPages[0].listView.getPaddingTop() + (int) value;
             for (int a = 0; a < viewPages.length; a++) {
                 viewPages[a].listView.setTopGlowOffset(glowOffset);
-                // [CUSTOM_HOOK: message_categories]
-                if (viewPages[a].categoryBar != null && viewPages[a].categoryBar.getVisibility() == View.VISIBLE) {
-                    viewPages[a].categoryBar.setTranslationY(viewPages[a].listView.getPaddingTop() - dp(42) + value);
-                }
-                // [/CUSTOM_HOOK]
             }
         }
         if (fragmentView == null || value == scrollYOffset) {

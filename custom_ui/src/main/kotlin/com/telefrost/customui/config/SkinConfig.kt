@@ -151,7 +151,8 @@ data class SkinConfig(
     val accent: AccentConfig = AccentConfig(),
     val layout: LayoutConfig = LayoutConfig(),
     val assets: SkinAssetsConfig = SkinAssetsConfig(),
-    val appearancePreset: AppearancePreset = AppearancePreset.FROST_DARK
+    val appearancePreset: AppearancePreset = AppearancePreset.FROST_DARK,
+    val personalWallpapersApplied: Boolean = false
 ) {
     fun sanitized(): SkinConfig = copy(
         schemaVersion = if (schemaVersion <= 0) CURRENT_SCHEMA_VERSION else schemaVersion,

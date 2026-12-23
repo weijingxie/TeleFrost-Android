@@ -69,13 +69,21 @@ object ContrastGuard {
 
         val rawDimming = skin.wallpaper.darkModeDimming.coerceIn(0f, 1f)
         // Avoid crushing already-dark wallpapers to near-black while keeping full dimming on bright wallpapers.
-        val baseDimming = if (isDarkTheme && safeWallLum < 0.28f) {
+        var baseDimming = if (isDarkTheme && safeWallLum < 0.28f) {
             rawDimming * (0.35f + 0.65f * (safeWallLum / 0.28f))
         } else {
             rawDimming
         }
         var scrimAlpha = skin.wallpaper.scrimAlpha.coerceIn(0f, 1f)
         val surfaceAlpha = skin.glass.surfaceAlpha.coerceIn(0.15f, 0.96f)
+        if (skin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) {
+            if (isDarkTheme) {
+                baseDimming = max(baseDimming, 0.39f)
+                scrimAlpha = max(scrimAlpha, 0.34f)
+            } else {
+                scrimAlpha = max(scrimAlpha, 0.64f)
+            }
+        }
 
         // When autoContrastText is enabled, gently lift scrim floor against extreme opposite-brightness wallpapers.
         if (skin.wallpaper.autoContrastText && effectiveTier != PerformanceTier.TIER_SOLID) {

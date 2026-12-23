@@ -75,7 +75,9 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
         } else {
             wallpaperState.blurredBitmap ?: wallpaperState.originalBitmap
         }
-        wallpaperLayer.setBitmap(targetBitmap)
+        wallpaperLayer.setBitmap(
+            targetBitmap, skin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useRealtime && skin.glass.cardBlurRadiusDp > 0) {
@@ -98,13 +100,15 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
 
     private class WallpaperBitmapView(context: Context) : View(context) {
         private var bitmap: Bitmap? = null
+        private var personalCrop = false
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val srcRect = Rect()
         private val dstRect = RectF()
 
-        fun setBitmap(next: Bitmap?) {
-            if (bitmap !== next) {
+        fun setBitmap(next: Bitmap?, nextPersonalCrop: Boolean) {
+            if (bitmap !== next || personalCrop != nextPersonalCrop) {
                 bitmap = next
+                personalCrop = nextPersonalCrop
                 invalidate()
             }
         }
@@ -112,7 +116,11 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
         override fun onDraw(canvas: Canvas) {
             val bmp = bitmap ?: return
             if (bmp.isRecycled || width <= 0 || height <= 0) return
-            drawCenterCrop(canvas, bmp, width, height, srcRect, dstRect, paint)
+            drawWallpaper(
+                canvas, bmp, width, height, srcRect, dstRect, paint,
+                focusX = if (personalCrop) 0.48f else 0.5f,
+                focusY = if (personalCrop) 0.38f else 0.5f
+            )
         }
     }
 
@@ -149,15 +157,30 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
             dstRect: RectF,
             paint: Paint
         ) {
+            drawWallpaper(canvas, bitmap, viewW, viewH, srcRect, dstRect, paint)
+        }
+
+        internal fun drawWallpaper(
+            canvas: Canvas,
+            bitmap: Bitmap,
+            viewW: Int,
+            viewH: Int,
+            srcRect: Rect,
+            dstRect: RectF,
+            paint: Paint,
+            focusX: Float = 0.5f,
+            focusY: Float = 0.5f,
+            contain: Boolean = false
+        ) {
             val bw = bitmap.width.toFloat()
             val bh = bitmap.height.toFloat()
             if (bw <= 0f || bh <= 0f || viewW <= 0 || viewH <= 0) return
 
-            val scale = max(viewW / bw, viewH / bh)
+            val scale = if (contain) minOf(viewW / bw, viewH / bh) else max(viewW / bw, viewH / bh)
             val scaledW = bw * scale
             val scaledH = bh * scale
-            val dx = (viewW - scaledW) * 0.5f
-            val dy = (viewH - scaledH) * 0.5f
+            val dx = if (contain) viewW - scaledW else (viewW * 0.5f - scaledW * focusX).coerceIn(minOf(0f, viewW - scaledW), 0f)
+            val dy = if (contain) (viewH - scaledH) * 0.5f else (viewH * 0.5f - scaledH * focusY).coerceIn(minOf(0f, viewH - scaledH), 0f)
 
             srcRect.set(0, 0, bitmap.width, bitmap.height)
             dstRect.set(dx, dy, dx + scaledW, dy + scaledH)
@@ -174,7 +197,9 @@ class GlobalWallpaperView(context: Context) : FrameLayout(context) {
 class GlobalWallpaperChatDrawable(
     private val bitmapProvider: () -> Bitmap?,
     private val darkDimmingProvider: () -> Float,
-    private val scrimColorProvider: () -> Int
+    private val scrimColorProvider: () -> Int,
+    private val containChatPortrait: () -> Boolean = { false },
+    private val baseColorProvider: () -> Int = { 0xFF101927.toInt() }
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -185,12 +210,15 @@ class GlobalWallpaperChatDrawable(
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
 
+        canvas.save()
+        canvas.clipRect(b)
+        canvas.drawColor(baseColorProvider())
         val bmp = bitmapProvider()
         if (bmp != null && !bmp.isRecycled) {
-            canvas.save()
-            canvas.clipRect(b)
             canvas.translate(b.left.toFloat(), b.top.toFloat())
-            GlobalWallpaperView.drawCenterCrop(canvas, bmp, b.width(), b.height(), srcRect, dstRect, paint)
+            GlobalWallpaperView.drawWallpaper(
+                canvas, bmp, b.width(), b.height(), srcRect, dstRect, paint, contain = containChatPortrait()
+            )
             val dim = darkDimmingProvider()
             if (dim > 0f) {
                 canvas.drawColor(ContrastGuard.withAlpha(Color.BLACK, dim))
@@ -199,8 +227,8 @@ class GlobalWallpaperChatDrawable(
             if ((scrim ushr 24) > 0) {
                 canvas.drawColor(scrim)
             }
-            canvas.restore()
         }
+        canvas.restore()
     }
 
     override fun setAlpha(alpha: Int) {

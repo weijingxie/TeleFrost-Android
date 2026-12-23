@@ -234,6 +234,33 @@ class FrostThemeInterceptor(
     override fun isGlassModeEnabled(): Boolean = ensurePalette().active
 
     override fun overrideThemeColor(colorKey: Int, originalColor: Int): Int? {
+        if (currentDarkTheme && currentSkin.glass.enabled) {
+            if (currentSkin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) {
+                when (colorKey) {
+                    Theme.key_windowBackgroundWhiteBlackText, Theme.key_chats_name,
+                    Theme.key_chats_nameArchived, Theme.key_actionBarDefaultTitle ->
+                        return ContrastGuard.DARK_INK_PRIMARY
+                    Theme.key_windowBackgroundWhiteGrayText, Theme.key_windowBackgroundWhiteGrayText2,
+                    Theme.key_chats_message, Theme.key_chats_messageArchived,
+                    Theme.key_chats_message_threeLines, Theme.key_chats_date, Theme.key_chats_date_bold,
+                    Theme.key_actionBarDefaultIcon -> return ContrastGuard.DARK_INK_SECONDARY
+                }
+            }
+            if (currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI) {
+                when (colorKey) {
+                    Theme.key_chat_messageTextIn, Theme.key_chat_messageTextOut ->
+                        return ContrastGuard.DARK_INK_PRIMARY
+                    Theme.key_chat_inTimeText, Theme.key_chat_outTimeText ->
+                        return ContrastGuard.DARK_INK_SECONDARY
+                    Theme.key_chat_inBubble, Theme.key_chat_messagePanelBackground -> return 0xFF17283D.toInt()
+                    Theme.key_chat_outBubble -> return 0xFF1B3655.toInt()
+                    Theme.key_chat_inBubbleSelected -> return 0xFF223B57.toInt()
+                    Theme.key_chat_outBubbleSelected -> return 0xFF28496B.toInt()
+                    Theme.key_chat_outBubbleGradient1, Theme.key_chat_outBubbleGradient2,
+                    Theme.key_chat_outBubbleGradient3 -> return 0
+                }
+            }
+        }
         return ensurePalette().resolveOverride(colorKey, originalColor)
     }
 
@@ -297,7 +324,8 @@ class FrostThemeInterceptor(
         val hasBitmap = state.chatOverrideBitmap != null ||
             state.originalBitmap != null ||
             state.blurredBitmap != null
-        if (!hasBitmap) return null
+        val personalChat = currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI
+        if (!hasBitmap && !personalChat) return null
 
         cachedChatDrawable?.let { return it }
         return createChatDrawable().also { cachedChatDrawable = it }
@@ -308,17 +336,29 @@ class FrostThemeInterceptor(
             bitmapProvider = {
                 val latest = wallpaperCache.currentState()
                 val latestProfile = ensurePalette().profile
-                latest.chatOverrideBitmap ?: when (latestProfile.effectiveTier) {
+                if (currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI) {
+                    latest.chatOverrideBitmap
+                } else latest.chatOverrideBitmap ?: when (latestProfile.effectiveTier) {
                     PerformanceTier.TIER_STATIC_BLUR -> latest.blurredBitmap ?: latest.originalBitmap
                     else -> latest.originalBitmap ?: latest.blurredBitmap
                 }
             },
-            darkDimmingProvider = { ensurePalette().profile.effectiveDarkDimming },
+            darkDimmingProvider = {
+                val profile = ensurePalette().profile
+                if (currentDarkTheme && currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI) {
+                    maxOf(profile.effectiveDarkDimming, 0.52f)
+                } else profile.effectiveDarkDimming
+            },
             scrimColorProvider = {
                 val p = ensurePalette().profile
-                // Slightly gentler scrim inside ChatActivity so bubbles pop clearly over the wallpaper.
-                ContrastGuard.withAlpha(p.scrimBaseColor, (p.effectiveScrimAlpha * 0.60f).coerceIn(0f, 0.55f))
-            }
+                val personalChat = currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI
+                val alpha = if (personalChat) {
+                    if (currentDarkTheme) maxOf(0.32f, p.effectiveScrimAlpha) else maxOf(0.70f, p.effectiveScrimAlpha)
+                } else (p.effectiveScrimAlpha * 0.60f).coerceIn(0f, 0.55f)
+                ContrastGuard.withAlpha(p.scrimBaseColor, alpha)
+            },
+            containChatPortrait = { currentSkin.wallpaper.chatOverrideUri == FrostDefaultWallpaper.PERSONAL_CHAT_URI },
+            baseColorProvider = { ensurePalette().profile.surfaceBaseColor }
         )
     }
 

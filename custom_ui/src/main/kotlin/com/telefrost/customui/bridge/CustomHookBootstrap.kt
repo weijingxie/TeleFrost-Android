@@ -1,11 +1,13 @@
 package com.telefrost.customui.bridge
 
 import android.app.Application
+import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ConfigRepository
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationConfig
 import com.telefrost.customui.nav.FrostDialogsFilterController
 import com.telefrost.customui.nav.FrostNavigationController
+import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostThemeInterceptor
 import com.telefrost.customui.skin.SkinDebugReceiver
 import com.telefrost.customui.skin.WallpaperCacheManager
@@ -85,6 +87,25 @@ object CustomHookBootstrap {
 
         var firstSkinEmission = true
         scope.launch {
+            if (FrostDefaultWallpaper.hasPersonalWallpapers(application)) {
+                repo.updateSkinConfig { current ->
+                    if (current.personalWallpapersApplied) {
+                        current
+                    } else {
+                        val dark = AppearancePreset.FROST_DARK.applyTo(current)
+                        dark.copy(
+                            personalWallpapersApplied = true,
+                            wallpaper = dark.wallpaper.copy(
+                                globalUri = FrostDefaultWallpaper.PERSONAL_GLOBAL_URI,
+                                chatOverrideUri = FrostDefaultWallpaper.PERSONAL_CHAT_URI,
+                                darkModeDimming = 0.48f,
+                                scrimAlpha = 0.36f
+                            ),
+                            glass = dark.glass.copy(surfaceAlpha = 0.66f, cardBlurRadiusDp = 5)
+                        )
+                    }
+                }
+            }
             repo.skinConfigFlow.collect { config ->
                 _skinConfig.value = config
                 interceptor.onSkinConfigUpdated(

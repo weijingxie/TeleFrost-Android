@@ -77,7 +77,8 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
         val background = if (config.appearancePreset == AppearancePreset.AMOLED) {
             Color.Black
         } else {
-            MaterialTheme.colorScheme.background
+            val alpha = if (config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) 0.55f else 1f
+            MaterialTheme.colorScheme.background.copy(alpha = alpha)
         }
 
         Column(
@@ -133,7 +134,11 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
                         Text("从相册选择")
                     }
                     TextButton(enabled = config.glass.enabled, onClick = {
-                        update { it.copy(wallpaper = it.wallpaper.copy(globalUri = FrostDefaultWallpaper.DEFAULT_URI)) }
+                        val context = parentActivity ?: return@TextButton
+                        val uri = if (FrostDefaultWallpaper.hasPersonalWallpapers(context)) {
+                            FrostDefaultWallpaper.PERSONAL_GLOBAL_URI
+                        } else FrostDefaultWallpaper.DEFAULT_URI
+                        update { it.copy(wallpaper = it.wallpaper.copy(globalUri = uri)) }
                     }) {
                         Text("恢复默认壁纸")
                     }
@@ -267,8 +272,10 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
 class AdvancedSettingsFragment : ComposeHostFragment() {
     @Composable
     override fun Content() {
+        val config by CustomHookBootstrap.skinConfig.collectAsState()
+        val alpha = if (config.glass.enabled && config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) 0.55f else 1f
         Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = alpha))
                 .statusBarsPadding().navigationBarsPadding()
         ) {
             SettingsPageTitle("硬核魔改") { finishFragment() }
