@@ -27,6 +27,7 @@ class BotResultParserTest {
     fun acceptsNativeLinksAndRejectsExternalOrCredentialUrls() {
         assertEquals("https://t.me/+ExampleToken", BotResultParser.normalizeUrl("https://t.me/+ExampleToken"))
         assertEquals("https://t.me/c/345678/12", BotResultParser.normalizeUrl("https://t.me/c/345678/12"))
+        assertEquals("https://t.me/soso", BotResultParser.normalizeUrl("https://t.me/soso"))
         assertNull(BotResultParser.normalizeUrl("https://t.me.example.test/channel"))
         assertNull(BotResultParser.normalizeUrl("https://account@t.me/channel_name"))
     }
@@ -37,5 +38,18 @@ class BotResultParserTest {
         assertTrue(BotResultParser.isNext("Next page"))
         assertFalse(BotResultParser.isNext("加入群组"))
         assertFalse(BotResultParser.isNext("购买权限"))
+    }
+
+    @Test
+    fun builtinSearchBotsNormalizeFourCharUsernamesAndDisplayCase() {
+        assertEquals(listOf("soso", "kuai", "smss", "cjsy"), DefaultSearchBots.usernames())
+        assertEquals("soso", DefaultSearchBots.normalizeUsername("@soso"))
+        assertEquals("kuai", DefaultSearchBots.normalizeUsername("https://t.me/kuai"))
+        assertEquals("smss", DefaultSearchBots.normalizeUsername("t.me/smss?start=1"))
+        assertEquals("cjsy", DefaultSearchBots.normalizeUsername("@CJSY"))
+        assertEquals("CJSY", DefaultSearchBots.displayHandle("cjsy"))
+        assertNull(DefaultSearchBots.normalizeUsername("abc"))
+        assertNull(DefaultSearchBots.normalizeUsername("1abc"))
+        assertTrue(BotResultParser.isAd("博彩推荐", emptySet()))
     }
 }

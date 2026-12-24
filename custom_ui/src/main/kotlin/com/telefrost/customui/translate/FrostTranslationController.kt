@@ -413,12 +413,26 @@ class FrostTranslationController(
 
     private fun updateFallbackOverlayVisibility() {
         val top = currentTopClassName.orEmpty()
+        val simpleName = top.substringAfterLast('.')
+        val isFrostCustomPage = top.contains("com.telefrost.customui.") || simpleName in FROST_CHINESE_PAGES
         val isSecondaryOfficialPage = currentStackSize >= 2 &&
             !top.endsWith("ChatActivity") &&
             !top.endsWith("MainTabsActivity") &&
-            !top.contains("com.telefrost.customui.")
+            !isFrostCustomPage
         val show = currentConfig.showUiFallbackTranslateButton && isSecondaryOfficialPage
         fallbackOverlayRef?.get()?.setFloatingButtonVisible(show)
+    }
+
+    private companion object {
+        val FROST_CHINESE_PAGES = setOf(
+            "AppearanceSettingsFragment",
+            "AdvancedSettingsFragment",
+            "FrostDirectoryFragment",
+            "FrostDiscoverFragment",
+            "FrostMeFragment",
+            "FrostSpaceFragment",
+            "ComposeHostFragment"
+        )
     }
 
     private fun scanAndTranslateActiveScreen(onReady: (List<BilingualUiLine>, String?) -> Unit) {

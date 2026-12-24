@@ -43,8 +43,9 @@ internal class FeedData(context: Context, private val account: Int) {
         }.map { it.chat }
     }
 
-    suspend fun resolvePublicChannel(recommendation: FeedRecommendation): TLRPC.Chat? =
-        suspendCancellableCoroutine { completion ->
+    suspend fun resolvePublicChannel(recommendation: FeedRecommendation): TLRPC.Chat? {
+        if (!recommendation.canAddToFeed) return null
+        return suspendCancellableCoroutine { completion ->
             val request = TLRPC.TL_contacts_resolveUsername().apply { username = recommendation.username }
             val connections = instance.connectionsManager
             val id = connections.sendRequest(request) { result, _ ->
@@ -60,6 +61,7 @@ internal class FeedData(context: Context, private val account: Int) {
             }
             completion.invokeOnCancellation { connections.cancelRequest(id, true) }
         }
+    }
 
     fun saveSources(next: Set<String>) = prefs.edit().putStringSet("sources", next).apply()
     fun seen(): Set<String> = prefs.getStringSet("seen", emptySet()).orEmpty().toSet()

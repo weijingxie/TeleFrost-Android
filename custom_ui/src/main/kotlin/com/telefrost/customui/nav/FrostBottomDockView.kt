@@ -339,8 +339,8 @@ class FrostBottomDockView(
             }
 
             if (currentSkin.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) {
-                val plate = if (isDarkTheme) 0xFF101B2B.toInt() else Color.WHITE
-                fillPaint.color = ContrastGuard.withAlpha(plate, 0.74f)
+                val plate = if (isDarkTheme) 0xFF0C1829.toInt() else Color.WHITE
+                fillPaint.color = ContrastGuard.withAlpha(plate, if (isDarkTheme) 0.62f else 0.72f)
                 canvas.drawRect(outerRect, fillPaint)
             }
 
@@ -348,7 +348,7 @@ class FrostBottomDockView(
             val accentColor = resolveAccentColor()
             val tabW = w / FrostTab.COUNT
             val pillCenterX = (animatedPosition + 0.5f) * tabW
-            val indicatorW = min(tabW - dp(10f), dp(76f))
+            val indicatorW = min(tabW - dp(8f), dp(80f))
             val indicatorH = contentH - dp(10f)
             val indicatorTop = (contentH - indicatorH) / 2f
             indicatorRect.set(
@@ -357,9 +357,12 @@ class FrostBottomDockView(
                 pillCenterX + indicatorW / 2f,
                 indicatorTop + indicatorH
             )
-            val indicatorAlpha = if (isDarkTheme) 0.22f else 0.14f
+            val indicatorAlpha = if (isDarkTheme) 0.24f else 0.15f
             fillPaint.color = ContrastGuard.withAlpha(accentColor, indicatorAlpha)
             canvas.drawRoundRect(indicatorRect, indicatorH / 2f, indicatorH / 2f, fillPaint)
+            strokePaint.color = ContrastGuard.withAlpha(accentColor, if (isDarkTheme) 0.44f else 0.28f)
+            strokePaint.strokeWidth = dp(1f)
+            canvas.drawRoundRect(indicatorRect, indicatorH / 2f, indicatorH / 2f, strokePaint)
 
             // 3) 1dp Specular inner border highlight
             val borderAlpha = if (effectiveTier == PerformanceTier.TIER_SOLID) {
@@ -510,7 +513,7 @@ class FrostBottomDockView(
             return try {
                 Color.parseColor(currentSkin.accent.primaryHex)
             } catch (_: Throwable) {
-                Color.parseColor("#4A90E2")
+                Color.parseColor("#38BDF8")
             }
         }
 

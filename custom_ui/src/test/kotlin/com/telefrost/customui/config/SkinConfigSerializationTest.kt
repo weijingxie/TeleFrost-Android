@@ -110,4 +110,18 @@ class SkinConfigSerializationTest {
         assertEquals(SkinConfig(), ConfigJson.decodeSkinConfigOrDefault(""))
         assertEquals(SkinConfig(), ConfigJson.decodeSkinConfigOrDefault("{broken json"))
     }
+
+    @Test
+    fun allSixAppearancePresets_applyAndRoundTripCleanly() {
+        assertEquals(6, AppearancePreset.entries.size)
+        for (preset in AppearancePreset.entries) {
+            val applied = preset.applyTo(SkinConfig())
+            assertEquals(preset, applied.appearancePreset)
+            assertTrue(applied.frostUiV2Applied)
+            assertEquals(false, applied.accent.useDynamicMaterialYou)
+            assertEquals(preset.defaultAccentHex, applied.accent.primaryHex)
+            val reEncoded = ConfigJson.encodeSkinConfig(applied)
+            assertEquals(applied, ConfigJson.decodeSkinConfigOrDefault(reEncoded))
+        }
+    }
 }

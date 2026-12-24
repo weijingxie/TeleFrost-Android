@@ -7,26 +7,47 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,13 +58,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.config.AccentConfig
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.config.SkinConfig
@@ -54,6 +81,17 @@ import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostGlassCard
 import com.telefrost.customui.skin.GlobalWallpaperView
 import com.telefrost.customui.skin.LoadedWallpaperState
+import com.telefrost.customui.tabs.FrostIconButton
+import com.telefrost.customui.tabs.FrostPillChip
+import com.telefrost.customui.tabs.FrostSectionCard
+import com.telefrost.customui.tabs.FrostTabPanel
+import com.telefrost.customui.tabs.frostAccentSwatches
+import com.telefrost.customui.tabs.isFrostDark
+import com.telefrost.customui.tabs.rememberFrostStatusBarTopPadding
+import com.telefrost.customui.theme.parseFrostAccentOrDefault
+import java.io.File
+import java.io.IOException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,9 +100,6 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.SharedConfig
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.PhotoCropActivity
-import java.io.File
-import java.io.IOException
-import kotlin.math.roundToInt
 
 class AppearanceSettingsFragment : ComposeHostFragment() {
     private val repository get() = CustomHookBootstrap.requireRepository()
@@ -73,104 +108,272 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
     override fun Content() {
         val config by CustomHookBootstrap.skinConfig.collectAsState()
         val scope = rememberCoroutineScope()
+        val dark = isFrostDark()
+        val topPadding = rememberFrostStatusBarTopPadding()
+        val accent = MaterialTheme.colorScheme.primary
+
         val update: ((SkinConfig) -> SkinConfig) -> Unit = { transform ->
             scope.launch { repository.updateSkinConfig(transform) }
         }
-        val background = if (config.appearancePreset == AppearancePreset.AMOLED) {
-            Color.Black
-        } else {
-            val alpha = if (config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) 0.55f else 1f
-            MaterialTheme.colorScheme.background.copy(alpha = alpha)
+        val backdropTint = when {
+            config.appearancePreset == AppearancePreset.AMOLED -> Color.Black
+            config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI ->
+                MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.28f else 0.42f)
+            else -> MaterialTheme.colorScheme.surface.copy(alpha = if (dark) 0.85f else 0.92f)
         }
 
         Column(
-            Modifier.fillMaxSize().background(background).statusBarsPadding().navigationBarsPadding()
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backdropTint)
+                .navigationBarsPadding()
         ) {
-            SettingsPageTitle("外观与布局", ::finishSettingsPage)
+            SettingsPageTitle(
+                title = "外观与布局",
+                subtitle = "${config.appearancePreset.label} · 实时预览已开启",
+                topPadding = topPadding,
+                back = ::finishSettingsPage
+            )
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 15.dp, end = 15.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AppearancePreview(config)
-                Text("外观预设", style = MaterialTheme.typography.titleMedium)
-                for (preset in AppearancePreset.entries) {
-                    FilterChip(
-                        modifier = Modifier.fillMaxWidth(),
-                        selected = config.appearancePreset == preset && preset.dark == isTelegramDarkTheme,
-                        onClick = {
-                            scope.launch {
-                                repository.updateSkinConfig(preset::applyTo)
-                                val theme = Theme.getTheme(preset.telegramTheme)
-                                if (theme != null && Theme.getActiveTheme() !== theme) {
-                                    NotificationCenter.getGlobalInstance().postNotificationName(
-                                        NotificationCenter.needSetDayNightTheme, theme, false, null, -1
-                                    )
+                AppearancePreview(config, dark)
+
+                // 1. Visual Preset Carousel (6 curated themes)
+                FrostSectionCard(
+                    title = "外观预设",
+                    subtitle = "左右滑动选择整体氛围与磨砂强度",
+                    icon = Icons.Rounded.Palette
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppearancePreset.entries.forEach { preset ->
+                            val isSelected = config.appearancePreset == preset && preset.dark == isTelegramDarkTheme
+                            PresetSwatchCard(
+                                preset = preset,
+                                selected = isSelected,
+                                onClick = {
+                                    scope.launch {
+                                        repository.updateSkinConfig(preset::applyTo)
+                                        val theme = Theme.getTheme(preset.telegramTheme)
+                                        if (theme != null && Theme.getActiveTheme() !== theme) {
+                                            NotificationCenter.getGlobalInstance().postNotificationName(
+                                                NotificationCenter.needSetDayNightTheme, theme, false, null, -1
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        },
-                        label = { Text(preset.label) }
-                    )
+                            )
+                        }
+                    }
                 }
-                Text("布局预设", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((density, label) in listOf(
-                        ListDensity.COMFORTABLE to "舒适宽松版",
-                        ListDensity.COMPACT to "高密度效率版"
-                    )) {
-                        FilterChip(
+
+                // 2. Accent Color Picker
+                FrostSectionCard(
+                    title = "主题强调色",
+                    subtitle = if (config.accent.useDynamicMaterialYou) "当前跟随系统 Material You 取色" else "自定义冰霜强调色",
+                    icon = Icons.Rounded.ColorLens
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FrostPillChip(
+                            label = "跟随系统",
+                            selected = config.accent.useDynamicMaterialYou,
+                            icon = Icons.Rounded.AutoAwesome,
+                            onClick = {
+                                update { it.copy(accent = it.accent.copy(useDynamicMaterialYou = true)) }
+                            }
+                        )
+                        frostAccentSwatches.forEach { swatch ->
+                            val active = !config.accent.useDynamicMaterialYou &&
+                                config.accent.primaryHex.equals(swatch.hex, ignoreCase = true)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        update {
+                                            it.copy(
+                                                accent = AccentConfig(
+                                                    useDynamicMaterialYou = false,
+                                                    primaryHex = swatch.hex
+                                                ),
+                                                frostUiV2Applied = true
+                                            )
+                                        }
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch.color)
+                                        .border(
+                                            width = if (active) 2.5.dp else 1.dp,
+                                            color = if (active) Color.White else Color.White.copy(alpha = 0.25f),
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (active) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = swatch.name,
+                                            tint = Color(0xFF061A2B),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    swatch.name,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Layout Density Cards
+                FrostSectionCard(
+                    title = "布局密度",
+                    subtitle = "切换会话列表与卡片的舒展程度",
+                    icon = Icons.Rounded.ViewAgenda
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DensityOptionCard(
+                            title = "舒适宽松版",
+                            desc = "三行摘要 · 呼吸留白",
+                            compactBars = false,
+                            selected = config.layout.listDensity != ListDensity.COMPACT,
                             modifier = Modifier.weight(1f),
-                            selected = config.layout.listDensity == density,
                             onClick = {
                                 scope.launch {
-                                    repository.updateSkinConfig { it.copy(layout = it.layout.copy(listDensity = density)) }
-                                    SharedConfig.setUseThreeLinesLayout(density != ListDensity.COMPACT)
+                                    repository.updateSkinConfig {
+                                        it.copy(layout = it.layout.copy(listDensity = ListDensity.COMFORTABLE))
+                                    }
+                                    SharedConfig.setUseThreeLinesLayout(true)
                                 }
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                Text("全局壁纸", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = ::selectWallpaper, enabled = config.glass.enabled) {
-                        Text("从相册选择")
-                    }
-                    TextButton(enabled = config.glass.enabled, onClick = {
-                        val context = parentActivity ?: return@TextButton
-                        val uri = if (FrostDefaultWallpaper.hasPersonalWallpapers(context)) {
-                            FrostDefaultWallpaper.PERSONAL_GLOBAL_URI
-                        } else FrostDefaultWallpaper.DEFAULT_URI
-                        update { it.copy(wallpaper = it.wallpaper.copy(globalUri = uri)) }
-                    }) {
-                        Text("恢复默认壁纸")
-                    }
-                }
-                if (config.glass.enabled) {
-                    PercentSlider("壁纸压暗", config.wallpaper.darkModeDimming) { dimming ->
-                        update { it.copy(wallpaper = it.wallpaper.copy(darkModeDimming = dimming)) }
-                    }
-                    PercentSlider("壁纸遮罩", config.wallpaper.scrimAlpha) { alpha ->
-                        update { it.copy(wallpaper = it.wallpaper.copy(scrimAlpha = alpha)) }
-                    }
-                    Text("磨砂玻璃", style = MaterialTheme.typography.titleMedium)
-                    PercentSlider("玻璃透明度", 1f - config.glass.surfaceAlpha) { transparency ->
-                        update { it.copy(glass = it.glass.copy(surfaceAlpha = 1f - transparency)) }
-                    }
-                    DpSlider("模糊强度", config.glass.cardBlurRadiusDp, 0f..48f) { radius ->
-                        update { it.copy(glass = it.glass.copy(cardBlurRadiusDp = radius, navBlurRadiusDp = radius)) }
-                    }
-                    DpSlider("圆角半径", config.glass.cornerRadiusDp, 0f..36f) { radius ->
-                        update { it.copy(glass = it.glass.copy(cornerRadiusDp = radius)) }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("边缘高光描边", Modifier.weight(1f))
-                        Switch(
-                            modifier = Modifier.semantics { contentDescription = "边缘高光描边" },
-                            checked = config.glass.borderHighlightAlpha > 0f,
-                            onCheckedChange = { enabled ->
-                                update { it.copy(glass = it.glass.copy(borderHighlightAlpha = if (enabled) 0.25f else 0f)) }
                             }
                         )
+                        DensityOptionCard(
+                            title = "高密度效率版",
+                            desc = "紧凑排版 · 一屏更多",
+                            compactBars = true,
+                            selected = config.layout.listDensity == ListDensity.COMPACT,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    repository.updateSkinConfig {
+                                        it.copy(layout = it.layout.copy(listDensity = ListDensity.COMPACT))
+                                    }
+                                    SharedConfig.setUseThreeLinesLayout(false)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // 4. Global Wallpaper Controls
+                FrostSectionCard(
+                    title = "全局壁纸",
+                    subtitle = "支持自由裁剪与明暗遮罩实时调节",
+                    icon = Icons.Rounded.Wallpaper
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FrostIconButton(
+                            label = "从相册选择",
+                            icon = Icons.Rounded.PhotoLibrary,
+                            emphasized = true,
+                            enabled = config.glass.enabled,
+                            onClick = ::selectWallpaper
+                        )
+                        FrostIconButton(
+                            label = "恢复默认壁纸",
+                            icon = Icons.Rounded.Restore,
+                            enabled = config.glass.enabled,
+                            onClick = {
+                                val context = parentActivity ?: return@FrostIconButton
+                                val uri = if (FrostDefaultWallpaper.hasPersonalWallpapers(context)) {
+                                    FrostDefaultWallpaper.PERSONAL_GLOBAL_URI
+                                } else FrostDefaultWallpaper.DEFAULT_URI
+                                update { it.copy(wallpaper = it.wallpaper.copy(globalUri = uri)) }
+                            }
+                        )
+                    }
+                    if (config.glass.enabled) {
+                        HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                        PercentSlider("壁纸压暗", config.wallpaper.darkModeDimming) { dimming ->
+                            update { it.copy(wallpaper = it.wallpaper.copy(darkModeDimming = dimming)) }
+                        }
+                        PercentSlider("壁纸遮罩", config.wallpaper.scrimAlpha) { alpha ->
+                            update { it.copy(wallpaper = it.wallpaper.copy(scrimAlpha = alpha)) }
+                        }
+                    } else {
+                        Text(
+                            "当前处于「纯黑极简」无模糊模式，切换其他毛玻璃预设即可调节壁纸与透光参数。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // 5. Frosted Glass Fine-Tuning
+                if (config.glass.enabled) {
+                    FrostSectionCard(
+                        title = "磨砂玻璃参数",
+                        subtitle = "细调卡片通透度、模糊与高光描边",
+                        icon = Icons.Rounded.BlurOn
+                    ) {
+                        PercentSlider("玻璃透明度", 1f - config.glass.surfaceAlpha) { transparency ->
+                            update { it.copy(glass = it.glass.copy(surfaceAlpha = 1f - transparency)) }
+                        }
+                        DpSlider("模糊强度", config.glass.cardBlurRadiusDp, 0f..48f) { radius ->
+                            update { it.copy(glass = it.glass.copy(cardBlurRadiusDp = radius, navBlurRadiusDp = radius)) }
+                        }
+                        DpSlider("圆角半径", config.glass.cornerRadiusDp, 0f..36f) { radius ->
+                            update { it.copy(glass = it.glass.copy(cornerRadiusDp = radius)) }
+                        }
+                        HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("边缘高光描边", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text("为磨砂卡片顶部增加冰白折射高光线", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                modifier = Modifier.semantics { contentDescription = "边缘高光描边" },
+                                checked = config.glass.borderHighlightAlpha > 0f,
+                                onCheckedChange = { enabled ->
+                                    update { it.copy(glass = it.glass.copy(borderHighlightAlpha = if (enabled) 0.30f else 0f)) }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -178,22 +381,275 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
     }
 
     @Composable
-    private fun AppearancePreview(config: SkinConfig) {
+    private fun AppearancePreview(config: SkinConfig, dark: Boolean) {
         val wallpaperFlow = CustomHookBootstrap.getWallpaperCache()?.state
         val state = wallpaperFlow?.collectAsState()?.value ?: LoadedWallpaperState()
-        val dark = isTelegramDarkTheme
+        val accent = MaterialTheme.colorScheme.primary
         val profile = remember(config, state.averageLuminance, dark) {
             ContrastGuard.computeBackdropProfile(config, state.averageLuminance, dark, Build.VERSION.SDK_INT)
         }
-        Box(Modifier.fillMaxWidth().height(98.dp), contentAlignment = Alignment.Center) {
+        val radius = config.glass.cornerRadiusDp.coerceIn(10, 28).dp
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(186.dp)
+                .clip(RoundedCornerShape(radius))
+                .border(
+                    1.dp,
+                    if (dark) Color.White.copy(alpha = 0.22f) else Color(0xFF1E3A5F).copy(alpha = 0.14f),
+                    RoundedCornerShape(radius)
+                )
+        ) {
             AndroidView(
                 modifier = Modifier.matchParentSize(),
                 factory = ::GlobalWallpaperView,
                 update = { it.applyState(config, state, profile) }
             )
-            FrostGlassCard(Modifier.fillMaxWidth(0.78f), darkTheme = dark) {
-                Text("外观预览", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurface)
+            Column(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Mini frosted header
+                FrostGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 14.dp,
+                    darkTheme = dark,
+                    minimumSurfaceAlpha = if (dark) 0.50f else 0.66f
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(accent, Color(0xFF60A5FA)))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("霜", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("清霜电报 · 实时预览", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("当前预设：${config.appearancePreset.label}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.22f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("在线", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                        }
+                    }
+                }
+
+                // Mini incoming + outgoing chat bubbles
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FrostGlassCard(
+                        cornerRadius = 13.dp,
+                        darkTheme = dark,
+                        minimumSurfaceAlpha = if (dark) 0.56f else 0.72f
+                    ) {
+                        Text(
+                            "冰霜毛玻璃质感怎么样？",
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.72f))
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
+                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                "通透又清晰，文字对比度刚刚好 ✨",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (dark) Color(0xFF061A2B) else Color.White
+                            )
+                        }
+                    }
+                }
+
+                // Mini floating bottom dock pill
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    FrostGlassCard(
+                        cornerRadius = 20.dp,
+                        darkTheme = dark,
+                        minimumSurfaceAlpha = if (dark) 0.62f else 0.78f
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("消息", "情报", "发现", "设置").forEachIndexed { idx, label ->
+                                Text(
+                                    label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (idx == 3) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (idx == 3) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    @Composable
+    private fun PresetSwatchCard(
+        preset: AppearancePreset,
+        selected: Boolean,
+        onClick: () -> Unit
+    ) {
+        val base = remember(preset) { parseFrostAccentOrDefault(preset.previewBaseHex, Color(0xFF0B1626)) }
+        val surface = remember(preset) { parseFrostAccentOrDefault(preset.previewSurfaceHex, Color(0xFF18304D)) }
+        val swatchAccent = remember(preset) { parseFrostAccentOrDefault(preset.defaultAccentHex, Color(0xFF38BDF8)) }
+        val borderColor by animateColorAsState(
+            if (selected) swatchAccent else if (isFrostDark()) Color.White.copy(alpha = 0.14f) else Color(0xFF1E3A5F).copy(alpha = 0.14f),
+            label = "presetBorder"
+        )
+
+        Column(
+            modifier = Modifier
+                .width(126.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(base)
+                .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Miniature UI swatch
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0.90f), base.copy(alpha = 0.95f))))
+                    .border(0.8.dp, Color.White.copy(alpha = if (preset.dark) 0.18f else 0.65f), RoundedCornerShape(10.dp))
+                    .padding(7.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.62f)
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(if (preset.dark) Color.White.copy(alpha = 0.22f) else Color(0xFF0F172A).copy(alpha = 0.14f))
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.56f)
+                                .height(11.dp)
+                                .clip(CircleShape)
+                                .background(swatchAccent)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(swatchAccent.copy(alpha = 0.35f))
+                    )
+                }
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = "已选中",
+                        tint = swatchAccent,
+                        modifier = Modifier.align(Alignment.TopEnd).size(16.dp)
+                    )
+                }
+            }
+
+            Text(
+                preset.label,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (preset.dark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                preset.subtitle,
+                fontSize = 10.sp,
+                color = if (preset.dark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    @Composable
+    private fun DensityOptionCard(
+        title: String,
+        desc: String,
+        compactBars: Boolean,
+        selected: Boolean,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit
+    ) {
+        val dark = isFrostDark()
+        val accent = MaterialTheme.colorScheme.primary
+        val bg = when {
+            selected -> accent.copy(alpha = if (dark) 0.22f else 0.14f)
+            dark -> Color.Black.copy(alpha = 0.20f)
+            else -> Color.White.copy(alpha = 0.48f)
+        }
+        val border = when {
+            selected -> accent.copy(alpha = 0.72f)
+            dark -> Color.White.copy(alpha = 0.12f)
+            else -> Color(0xFF1E3A5F).copy(alpha = 0.10f)
+        }
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(bg)
+                .border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Miniature line rhythm preview
+            Column(verticalArrangement = Arrangement.spacedBy(if (compactBars) 3.dp else 6.dp)) {
+                repeat(if (compactBars) 3 else 2) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (compactBars) 10.dp else 14.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) accent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (compactBars) 5.dp else 7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) 0.42f else 0.20f))
+                        )
+                    }
+                }
+            }
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(desc, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 
@@ -275,44 +731,62 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
     @Composable
     override fun Content() {
         val config by CustomHookBootstrap.skinConfig.collectAsState()
-        val alpha = if (config.glass.enabled && config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) 0.55f else 1f
+        val dark = isFrostDark()
+        val topPadding = rememberFrostStatusBarTopPadding()
+        val alpha = if (config.glass.enabled && config.wallpaper.globalUri == FrostDefaultWallpaper.PERSONAL_GLOBAL_URI) {
+            if (dark) 0.28f else 0.42f
+        } else 0.92f
+        val translation by CustomHookBootstrap.translationConfig.collectAsState()
+        val scope = rememberCoroutineScope()
+
         Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = alpha))
-                .statusBarsPadding().navigationBarsPadding()
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = alpha))
+                .navigationBarsPadding()
         ) {
-            SettingsPageTitle("硬核魔改") { finishFragment() }
-            val translation by CustomHookBootstrap.translationConfig.collectAsState()
-            val scope = rememberCoroutineScope()
+            SettingsPageTitle("硬核魔改", "防撤回 · 幽灵模式 · 多引擎翻译", topPadding) { finishFragment() }
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 15.dp, end = 15.dp, top = 6.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                HardcoreSwitch("防撤回", "已缓存的普通来信可保留并标记。阅后即焚、受保护内容和私密聊天照常处理。", "retain_recalled")
-                Text("幽灵模式", style = MaterialTheme.typography.titleMedium)
-                HardcoreSwitch("隐藏已读回执", "普通会话的历史读取仅在本机更新。", "hide_read")
-                HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", "hide_typing")
-                HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", "hide_online")
-                HardcoreSwitch("隐藏频道赞助广告", "重新打开频道后生效。", "hide_sponsored")
-                HardcoreSwitch("一键翻译", "默认译为简体中文。首选服务不可用时，会尝试其他翻译服务和 Telegram。", "quick_translation")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((provider, title) in listOf(
-                        TranslationProviderType.GOOGLE_FREE to "Google",
-                        TranslationProviderType.BING_FREE to "微软"
-                    )) {
-                        FilterChip(
-                            selected = translation.provider == provider,
-                            onClick = {
-                                scope.launch {
-                                    CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(provider = provider) }
-                                }
-                            },
-                            label = { Text(title) }
-                        )
-                    }
+                FrostTabPanel {
+                    HardcoreSwitch("防撤回", "已缓存的普通来信可保留并标记。阅后即焚、受保护内容和私密聊天照常处理。", "retain_recalled")
+                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                    Text("幽灵模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    HardcoreSwitch("隐藏已读回执", "普通会话的历史读取仅在本机更新。", "hide_read")
+                    HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", "hide_typing")
+                    HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", "hide_online")
+                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                    HardcoreSwitch("隐藏频道赞助广告", "重新打开频道后生效。", "hide_sponsored")
+                    HardcoreSwitch("默认无来源转发", "转发预览中仍可调整是否保留来源。", "hide_forward_source")
                 }
-                HardcoreSwitch("默认无来源转发", "转发预览中仍可调整是否保留来源。", "hide_forward_source")
-                Text("账号容量", style = MaterialTheme.typography.titleMedium)
-                Text("最多可添加 20 个账号", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FrostTabPanel {
+                    HardcoreSwitch("一键翻译", "默认译为简体中文。首选服务不可用时，会尝试其他翻译服务和 Telegram。", "quick_translation")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((provider, title) in listOf(
+                            TranslationProviderType.GOOGLE_FREE to "Google 翻译",
+                            TranslationProviderType.BING_FREE to "微软翻译"
+                        )) {
+                            FrostPillChip(
+                                label = title,
+                                selected = translation.provider == provider,
+                                onClick = {
+                                    scope.launch {
+                                        CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(provider = provider) }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                    Text("账号容量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("最多可添加 20 个账号", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -327,8 +801,8 @@ private fun HardcoreSwitch(title: String, description: String, key: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Switch(
             checked = checked,
@@ -342,10 +816,46 @@ private fun HardcoreSwitch(title: String, description: String, key: String) {
 }
 
 @Composable
-private fun SettingsPageTitle(title: String, back: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = back) { Text("返回") }
-        Text(title, style = MaterialTheme.typography.titleLarge)
+private fun SettingsPageTitle(
+    title: String,
+    subtitle: String? = null,
+    topPadding: androidx.compose.ui.unit.Dp,
+    back: () -> Unit
+) {
+    val dark = isFrostDark()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 16.dp, top = topPadding + 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF0F172A).copy(alpha = 0.07f))
+                .border(
+                    1.dp,
+                    if (dark) Color.White.copy(alpha = 0.18f) else Color(0xFF1E3A5F).copy(alpha = 0.12f),
+                    CircleShape
+                )
+                .clickable(onClick = back),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.ChevronLeft,
+                contentDescription = "返回",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -361,21 +871,42 @@ private fun DpSlider(label: String, value: Int, range: ClosedFloatingPointRange<
 
 @Composable
 private fun SettingSlider(
-    label: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    format: (Float) -> String, onCommit: (Float) -> Unit
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    format: (Float) -> String,
+    onCommit: (Float) -> Unit
 ) {
     var draft by remember(value) { mutableFloatStateOf(value) }
+    val accent = MaterialTheme.colorScheme.primary
+    val dark = isFrostDark()
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label)
-            Text(format(draft), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = if (dark) 0.20f else 0.14f))
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
+            ) {
+                Text(format(draft), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            }
         }
         Slider(
             modifier = Modifier.semantics { contentDescription = label },
             value = draft,
             valueRange = range,
             onValueChange = { draft = it },
-            onValueChangeFinished = { onCommit(draft) }
+            onValueChangeFinished = { onCommit(draft) },
+            colors = SliderDefaults.colors(
+                thumbColor = accent,
+                activeTrackColor = accent,
+                inactiveTrackColor = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF1E3A5F).copy(alpha = 0.14f)
+            )
         )
     }
 }

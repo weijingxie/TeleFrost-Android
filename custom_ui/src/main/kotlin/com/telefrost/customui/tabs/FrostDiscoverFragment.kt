@@ -8,27 +8,53 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Forward
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Redeem
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -45,17 +71,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.settings.HardcorePreferences
+import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -67,6 +101,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.telegram.messenger.AccountInstance
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.CustomHookBridge
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.ImageLocation
@@ -80,9 +115,22 @@ import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.ShareAlert
 import org.telegram.ui.DialogsActivity
-import java.io.IOException
-import java.text.DateFormat
-import java.util.Date
+
+private fun categoryAccent(category: String): Color = when (category) {
+    "好羊毛" -> Color(0xFFFB923C)
+    "白嫖福利" -> Color(0xFF34D399)
+    "抽奖活动" -> Color(0xFFA78BFA)
+    "AI 情报" -> Color(0xFF38BDF8)
+    else -> Color(0xFF60A5FA)
+}
+
+private fun categoryIcon(category: String): ImageVector = when (category) {
+    "好羊毛" -> Icons.Rounded.LocalOffer
+    "白嫖福利" -> Icons.Rounded.Redeem
+    "抽奖活动" -> Icons.Rounded.CardGiftcard
+    "AI 情报" -> Icons.Rounded.AutoAwesome
+    else -> Icons.Rounded.Explore
+}
 
 class FrostDiscoverFragment : ComposeHostFragment() {
     private val selfId get() = UserConfig.getInstance(currentAccount).clientUserId
@@ -95,10 +143,15 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         val appearance by CustomHookBootstrap.skinConfig.collectAsState()
         val appearanceTick by tabAppearTick.collectAsState()
         val compact = appearance.layout.listDensity == ListDensity.COMPACT
+        val dark = isFrostDark()
+        val topPadding = rememberFrostStatusBarTopPadding()
+        val accent = MaterialTheme.colorScheme.primary
+
         var sources by remember(repo) { mutableStateOf(repo.sources()) }
         var read by remember(repo) { mutableStateOf(repo.seen()) }
         var hideRead by remember(repo) { mutableStateOf(repo.hideSeen()) }
         var showRecommendations by remember(repo) { mutableStateOf(sources.isEmpty()) }
+        var selectedCategory by remember { mutableStateOf("全部") }
         var sourceEditor by remember { mutableStateOf(false) }
         var toolbox by remember { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
@@ -118,7 +171,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 return@LaunchedEffect
             }
             loading = true
-            val recommended = feedRecommendations.values.flatten().filter { it.sourceKey in sources }
+            val recommended = feedChannelRecommendations().filter { it.sourceKey in sources }
             val publicChannels = coroutineScope {
                 recommended.map { entry ->
                     async { withTimeoutOrNull(10_000) { repo.resolvePublicChannel(entry) } }
@@ -146,107 +199,254 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         }
 
         val visibleFeed = if (loadedSources == sources) feed.filter { !hideRead || it.key !in read } else emptyList()
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            FrostTabPanel(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            FrostTabPanel(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = topPadding + 10.dp, bottom = 6.dp),
+                padding = PaddingValues(14.dp)
+            ) {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FrostTabTitle("情报流", Modifier.weight(1f))
-                    TextButton(onClick = { toolbox = true }) { Text("工具箱") }
-                    FilledTonalButton(onClick = { sourceEditor = true }) { Text("来源") }
+                    FrostTabTitle(
+                        title = "情报流",
+                        subtitle = if (sources.isEmpty()) "尚未订阅来源 · 可从下方一键加入" else "已订阅 ${sources.size} 个来源",
+                        modifier = Modifier.weight(1f)
+                    )
+                    FrostIconButton(
+                        label = "工具箱",
+                        icon = Icons.Rounded.Inventory2,
+                        onClick = { toolbox = true }
+                    )
+                    FrostIconButton(
+                        label = "来源",
+                        icon = Icons.Rounded.Tune,
+                        emphasized = true,
+                        onClick = { sourceEditor = true }
+                    )
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("隐藏已读", Modifier.weight(1f))
+                HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "隐藏已读",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
                     Switch(
                         checked = hideRead,
                         onCheckedChange = { hideRead = it; repo.saveHideSeen(it) },
                         modifier = Modifier.semantics { contentDescription = "隐藏已读情报" }
                     )
-                    TextButton(onClick = { refresh++ }, enabled = !loading && sources.isNotEmpty()) { Text("刷新") }
+                    Spacer(Modifier.weight(1f))
+                    FrostIconButton(
+                        label = if (loading) "更新中" else "刷新",
+                        icon = Icons.Rounded.Refresh,
+                        enabled = !loading && sources.isNotEmpty(),
+                        onClick = { refresh++ }
+                    )
                 }
             }
+
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
                 item {
-                    RecommendationPanel(showRecommendations, sources, { showRecommendations = !showRecommendations }) { recommendation ->
-                        val key = recommendation.sourceKey
-                        val next = if (key in sources) sources - key else sources + key
-                        repo.saveSources(next)
-                        sources = next
+                    RecommendationPanel(
+                        expanded = showRecommendations,
+                        selectedCategory = selectedCategory,
+                        selectedSources = sources,
+                        onSelectCategory = { selectedCategory = it },
+                        toggleExpanded = { showRecommendations = !showRecommendations },
+                        toggleSource = { recommendation ->
+                            val key = recommendation.sourceKey
+                            val next = if (key in sources) sources - key else sources + key
+                            repo.saveSources(next)
+                            sources = next
+                        }
+                    )
+                }
+
+                when {
+                    sources.isEmpty() -> item {
+                        FrostEmptyHero(
+                            icon = Icons.Rounded.Explore,
+                            title = "挑选你的情报来源",
+                            subtitle = "从上方「好羊毛 / 白嫖福利 / AI 情报」中一键加入公开频道，不打扰你的主消息列表。",
+                            actionLabel = "选择来源",
+                            onAction = { sourceEditor = true }
+                        )
+                    }
+                    loading && visibleFeed.isEmpty() -> item {
+                        FrostTabPanel {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                                Spacer(Modifier.width(10.dp))
+                                Text("正在同步所选频道最新情报…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    incomplete && visibleFeed.isEmpty() -> item {
+                        FrostEmptyHero(
+                            icon = Icons.Rounded.Refresh,
+                            title = "部分来源暂不可用",
+                            subtitle = "可能是网络波动或频道限制访问，可点击「刷新」重试。",
+                            actionLabel = "立即刷新",
+                            onAction = { refresh++ }
+                        )
+                    }
+                    feed.isEmpty() -> item {
+                        FrostEmptyHero(
+                            icon = Icons.Rounded.Explore,
+                            title = "所选来源暂无新消息",
+                            subtitle = "稍后刷新试试，或在「来源」中添加更多活跃频道。"
+                        )
+                    }
+                    visibleFeed.isEmpty() -> item {
+                        FrostEmptyHero(
+                            icon = Icons.Rounded.DoneAll,
+                            title = "已全部看完",
+                            subtitle = "已隐藏所有已读情报，关闭「隐藏已读」即可回看历史内容。"
+                        )
+                    }
+                    else -> {
+                        if (incomplete) {
+                            item {
+                                FrostTabPanel(padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                                    Text("部分来源暂未返回结果，已展示其余频道最新内容。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
-                val status = when {
-                    sources.isEmpty() -> null
-                    loading -> "正在更新情报…"
-                    incomplete && visibleFeed.isEmpty() -> "推荐频道或其他来源暂不可用，可点「刷新」重试。"
-                    incomplete -> "部分来源暂不可用。"
-                    feed.isEmpty() -> "所选来源暂无新消息。"
-                    visibleFeed.isEmpty() -> "已隐藏全部已读情报。"
-                    else -> null
-                }
-                if (status != null) item {
-                    FrostTabPanel {
-                        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+
                 items(visibleFeed, key = { it.key }) { entry ->
                     val message = entry.message
                     val body = message.feedText()
                     val canShare = canShare(message)
-                    FrostTabPanel(padding = PaddingValues(horizontal = 13.dp, vertical = if (compact) 8.dp else 13.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isSeen = entry.key in read
+                    FrostTabPanel(padding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 10.dp else 14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             AndroidView(
-                                modifier = Modifier.size(34.dp),
-                                factory = { BackupImageView(it).apply { setRoundRadius(org.telegram.messenger.AndroidUtilities.dp(17f)) } },
+                                modifier = Modifier.size(36.dp),
+                                factory = { BackupImageView(it).apply { setRoundRadius(AndroidUtilities.dp(18f)) } },
                                 update = { image ->
                                     val avatar = AvatarDrawable().apply { setInfo(entry.channel) }
                                     image.setForUserOrChat(entry.channel, avatar)
                                 }
                             )
-                            Text(entry.channel.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                    .format(Date(message.messageOwner.date.toLong() * 1000)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    entry.channel.title.orEmpty(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                        .format(Date(message.messageOwner.date.toLong() * 1000)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isSeen) {
+                                FrostTagBadge("已读", Color(0xFF94A3B8))
+                            }
                         }
-                        Column(Modifier.fillMaxWidth().clickable { openOriginal(message) }.padding(top = 8.dp)) {
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { openOriginal(message) },
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             MessagePreview(message)
-                            if (body.isNotBlank()) Text(body, maxLines = if (compact) 3 else 7, overflow = TextOverflow.Ellipsis)
+                            if (body.isNotBlank()) {
+                                Text(
+                                    body,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = if (compact) 3 else 7,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        translations[entry.key]?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary) }
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton(onClick = {
-                                repo.markSeen(entry.key)
-                                read = repo.seen()
-                            }, enabled = entry.key !in read) { Text(if (entry.key in read) "已读" else "标为已读") }
-                            TextButton({ saveToSelf(message) }, enabled = canShare) { Text("收藏") }
-                            TextButton({ forward(message) }, enabled = canShare) { Text("转发") }
-                            if (HardcorePreferences.enabled("quick_translation")) {
-                                TextButton(onClick = {
-                                    translating[entry.key] = true
-                                    CustomHookBridge.getTranslationHook().translateTextAsync(
-                                        currentAccount, body, null, false,
-                                        object : CustomHookBridge.TranslationResultCallback {
-                                            override fun onSuccess(translatedText: String) {
-                                                translating.remove(entry.key)
-                                                translations[entry.key] = translatedText
-                                            }
-                                            override fun onError(reason: String) {
-                                                translating.remove(entry.key)
-                                                toast("翻译暂不可用")
-                                            }
-                                        }
-                                    )
-                                }, enabled = body.isNotBlank() && translating[entry.key] != true) {
-                                    Text(if (translating[entry.key] == true) "翻译中" else "翻译")
+
+                        translations[entry.key]?.let { translated ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = if (dark) 0.14f else 0.10f))
+                                    .border(0.8.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 11.dp, vertical = 8.dp)
+                            ) {
+                                Text(translated, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+
+                        HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            FeedActionButton(
+                                label = if (isSeen) "已读" else "标为已读",
+                                icon = Icons.Rounded.Done,
+                                enabled = !isSeen,
+                                onClick = {
+                                    repo.markSeen(entry.key)
+                                    read = repo.seen()
                                 }
+                            )
+                            FeedActionButton(
+                                label = "收藏",
+                                icon = Icons.Rounded.BookmarkBorder,
+                                enabled = canShare,
+                                onClick = { saveToSelf(message) }
+                            )
+                            FeedActionButton(
+                                label = "转发",
+                                icon = Icons.Rounded.Forward,
+                                enabled = canShare,
+                                onClick = { forward(message) }
+                            )
+                            if (HardcorePreferences.enabled("quick_translation")) {
+                                FeedActionButton(
+                                    label = if (translating[entry.key] == true) "翻译中" else "翻译",
+                                    icon = Icons.Rounded.Translate,
+                                    enabled = body.isNotBlank() && translating[entry.key] != true,
+                                    onClick = {
+                                        translating[entry.key] = true
+                                        CustomHookBridge.getTranslationHook().translateTextAsync(
+                                            currentAccount, body, null, false,
+                                            object : CustomHookBridge.TranslationResultCallback {
+                                                override fun onSuccess(translatedText: String) {
+                                                    translating.remove(entry.key)
+                                                    translations[entry.key] = translatedText
+                                                }
+                                                override fun onError(reason: String) {
+                                                    translating.remove(entry.key)
+                                                    toast("翻译暂不可用")
+                                                }
+                                            }
+                                        )
+                                    }
+                                )
                             }
                         }
                     }
@@ -263,36 +463,184 @@ class FrostDiscoverFragment : ComposeHostFragment() {
     }
 
     @Composable
+    private fun FeedActionButton(
+        label: String,
+        icon: ImageVector,
+        enabled: Boolean,
+        onClick: () -> Unit
+    ) {
+        val ink = if (enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(15.dp))
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ink)
+        }
+    }
+
+    @Composable
     private fun RecommendationPanel(
         expanded: Boolean,
-        selected: Set<String>,
+        selectedCategory: String,
+        selectedSources: Set<String>,
+        onSelectCategory: (String) -> Unit,
         toggleExpanded: () -> Unit,
         toggleSource: (FeedRecommendation) -> Unit
     ) {
-        FrostTabPanel {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("推荐频道", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = toggleExpanded) { Text(if (expanded) "收起" else "展开") }
+        val dark = isFrostDark()
+        val totalCount = remember { feedRecommendations.values.sumOf { it.size } }
+        val categories = remember { listOf("全部") + feedRecommendations.keys.toList() }
+
+        FrostSectionCard(
+            title = "推荐频道与抽奖",
+            subtitle = "已核实在线 $totalCount 个 · 好羊毛 / 白嫖 / 抽奖 / AI",
+            icon = Icons.Rounded.AutoAwesome,
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.06f))
+                        .clickable(onClick = toggleExpanded)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (expanded) "收起" else "展开", fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        Icon(
+                            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
+        ) {
             if (expanded) {
-                feedRecommendations.forEach { (category, recommendations) ->
-                    Text(category, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                    recommendations.forEach { recommendation ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f).clickable {
-                                parentActivity?.let { Browser.openUrl(it, recommendation.url) }
-                            }.padding(vertical = 8.dp)) {
-                                Text(recommendation.title, style = MaterialTheme.typography.titleSmall)
-                                Text(recommendation.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { cat ->
+                        val catColor = if (cat == "全部") MaterialTheme.colorScheme.primary else categoryAccent(cat)
+                        FrostPillChip(
+                            label = cat,
+                            selected = selectedCategory == cat,
+                            icon = categoryIcon(cat),
+                            accentColor = catColor,
+                            onClick = { onSelectCategory(cat) }
+                        )
+                    }
+                }
+
+                val groups = if (selectedCategory == "全部") {
+                    feedRecommendations.entries.toList()
+                } else {
+                    feedRecommendations.entries.filter { it.key == selectedCategory }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { (category, list) ->
+                        val color = categoryAccent(category)
+                        if (selectedCategory == "全部") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(6.dp).clip(CircleShape).background(color)
+                                )
+                                Text(
+                                    category,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = color
+                                )
                             }
-                            if (recommendation.sourceKey in selected) {
-                                TextButton(onClick = { toggleSource(recommendation) }) { Text("移除") }
-                            } else {
-                                FilledTonalButton(onClick = { toggleSource(recommendation) }) { Text("添加") }
+                        }
+                        list.forEach { rec ->
+                            val isAdded = rec.sourceKey in selectedSources
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (dark) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.52f))
+                                    .border(
+                                        0.8.dp,
+                                        if (isAdded) color.copy(alpha = 0.45f)
+                                        else if (dark) Color.White.copy(alpha = 0.10f)
+                                        else Color(0xFF1E3A5F).copy(alpha = 0.08f),
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { parentActivity?.let { Browser.openUrl(it, rec.url) } }
+                                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FrostMonogramAvatar(icon = categoryIcon(category), tint = color, size = 38.dp)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        rec.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            "@${rec.username}",
+                                            fontSize = 11.sp,
+                                            color = color,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (rec.subscriberHint.isNotBlank()) {
+                                            Text(
+                                                "· ${rec.subscriberHint}",
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        rec.tags.forEach { tag ->
+                                            val tagColor = when (tag) {
+                                                "含抽奖", "抽奖" -> Color(0xFFA78BFA)
+                                                "只读防封" -> Color(0xFFF59E0B)
+                                                "限免", "喜加一", "免费额度" -> Color(0xFF34D399)
+                                                else -> color
+                                            }
+                                            FrostTagBadge(tag, tagColor)
+                                        }
+                                    }
+                                    Text(
+                                        rec.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (rec.canAddToFeed) {
+                                    FrostIconButton(
+                                        label = if (isAdded) "已加入" else "加入",
+                                        icon = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
+                                        emphasized = !isAdded,
+                                        onClick = { toggleSource(rec) }
+                                    )
+                                } else {
+                                    FrostIconButton(
+                                        label = "打开",
+                                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        onClick = { parentActivity?.let { Browser.openUrl(it, rec.url) } }
+                                    )
+                                }
                             }
                         }
                     }
@@ -306,24 +654,28 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         var selected by remember { mutableStateOf(current) }
         val folders = repo.filters().map { "folder:${it.id}" to it.name }
         val channels = repo.channels().map { "channel:${it.chat.id}" to it.chat.title }
-        val recommendations = feedRecommendations.values.flatten()
+        val recommendations = feedChannelRecommendations()
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text("情报来源") },
+            title = { Text("情报来源", fontWeight = FontWeight.SemiBold) },
             text = {
-                LazyColumn(Modifier.height(360.dp)) {
-                    if (folders.isNotEmpty()) item { Text("文件夹", style = MaterialTheme.typography.titleSmall) }
-                    items(folders) { (id, title) -> SourceRow(title.orEmpty(), id in selected) {
-                        selected = if (id in selected) selected - id else selected + id
-                    } }
-                    if (channels.isNotEmpty()) item { Text("频道", style = MaterialTheme.typography.titleSmall) }
-                    items(channels) { (id, title) -> SourceRow(title.orEmpty(), id in selected) {
-                        selected = if (id in selected) selected - id else selected + id
-                    } }
-                    item { Text("推荐频道", style = MaterialTheme.typography.titleSmall) }
+                LazyColumn(Modifier.height(380.dp)) {
+                    if (folders.isNotEmpty()) item { Text("文件夹", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                    items(folders) { (id, title) ->
+                        SourceRow(title.orEmpty(), null, id in selected) {
+                            selected = if (id in selected) selected - id else selected + id
+                        }
+                    }
+                    if (channels.isNotEmpty()) item { Text("已加入频道", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                    items(channels) { (id, title) ->
+                        SourceRow(title.orEmpty(), null, id in selected) {
+                            selected = if (id in selected) selected - id else selected + id
+                        }
+                    }
+                    item { Text("推荐公开频道", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                     items(recommendations) { recommendation ->
                         val key = recommendation.sourceKey
-                        SourceRow(recommendation.title, key in selected) {
+                        SourceRow(recommendation.title, "@${recommendation.username}", key in selected) {
                             selected = if (key in selected) selected - key else selected + key
                         }
                     }
@@ -335,10 +687,15 @@ class FrostDiscoverFragment : ComposeHostFragment() {
     }
 
     @Composable
-    private fun SourceRow(title: String, selected: Boolean, toggle: () -> Unit) {
+    private fun SourceRow(title: String, subtitle: String?, selected: Boolean, toggle: () -> Unit) {
         Row(Modifier.fillMaxWidth().clickable(onClick = toggle), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(selected, null, Modifier.padding(12.dp))
-            Text(title)
+            Checkbox(selected, null, Modifier.padding(end = 4.dp))
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 
@@ -377,27 +734,34 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                         for (tab in listOf("个人云盘", "资源链接", "快捷备忘", "下载与缓存")) {
-                            FilterChip(panel == tab, { panel = tab }, { Text(tab) }, Modifier.padding(end = 7.dp))
+                            FrostPillChip(label = tab, selected = panel == tab, onClick = { panel = tab })
                         }
                     }
                 }
                 when (panel) {
                     "个人云盘" -> {
                         item {
-                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 SavedKind.entries.forEach { item ->
-                                    FilterChip(category == item, { category = item }, { Text(item.label) }, Modifier.padding(end = 6.dp))
+                                    FrostPillChip(label = item.label, selected = category == item, onClick = { category = item })
                                 }
                             }
-                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("分类内搜索") }, singleLine = true)
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("分类内搜索") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                         }
                         val matching = saved.filter {
                             val fileName = it.document?.let { doc -> FileLoader.getDocumentFileName(doc) }.orEmpty()
                             it.storageKind() == category && (it.feedText().contains(query, true) || fileName.contains(query, true))
                         }
-                        if (matching.isEmpty() && !loading) item { Text("当前分类未找到内容。") }
+                        if (matching.isEmpty() && !loading) item { Text("当前分类未找到内容。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         items(matching, key = { it.id }) { message ->
                             val name = message.document?.let { FileLoader.getDocumentFileName(it) }.orEmpty()
                             val desc = name.ifBlank { message.feedText().ifBlank { category.label } }
@@ -426,19 +790,19 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                         val links = (clipboardLinks + saved.flatMap(FeedLinks::inMessage) +
                             archived.flatMap { FeedLinks.inText(it) }).distinctBy { it.url }
                         links.groupBy { it.provider }.forEach { (provider, group) ->
-                            item { Text(provider, style = MaterialTheme.typography.titleSmall) }
+                            item { Text(provider, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                             items(group, key = { it.url }) { link ->
-                                Text(link.url, Modifier.fillMaxWidth().clickable { openLink(link) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(link.url, Modifier.fillMaxWidth().clickable { openLink(link) }, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                                 link.passcode?.let { code ->
-                                    TextButton({ copyCode(code) }) { Text("复制提取码") }
+                                    TextButton({ copyCode(code) }) { Text("复制提取码：$code") }
                                 }
                             }
                         }
-                        if (links.isEmpty() && !loading) item { Text("还没有找到链接。") }
+                        if (links.isEmpty() && !loading) item { Text("还没有找到链接。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     "快捷备忘" -> {
                         item {
-                            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("备忘或待办") }, maxLines = 5)
+                            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("备忘或待办") }, maxLines = 5, shape = RoundedCornerShape(14.dp))
                             TextButton({
                                 val text = note.trim()
                                 SendMessagesHelper.getInstance(currentAccount).sendMessage(
@@ -463,8 +827,8 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 }
                 if (panel == "个人云盘" || panel == "资源链接") {
                     item {
-                        if (loading) Text("正在读取已保存消息")
-                        if (fetchError) Text("暂时无法读取已保存消息。")
+                        if (loading) Text("正在读取已保存消息…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (fetchError) Text("暂时无法读取已保存消息。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!end && !loading) TextButton({ page++ }) { Text(if (fetchError) "重试" else "加载更多") }
                     }
                 }
@@ -475,9 +839,11 @@ class FrostDiscoverFragment : ComposeHostFragment() {
     @Composable
     private fun MessagePreview(message: MessageObject) {
         val location = remember(message) { message.previewLocation() } ?: return
-        AndroidView(modifier = Modifier.fillMaxWidth().height(138.dp), factory = { BackupImageView(it) }, update = {
-            it.setImage(location, "480_260", null as Drawable?, message)
-        })
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().height(156.dp).clip(RoundedCornerShape(14.dp)),
+            factory = { BackupImageView(it) },
+            update = { it.setImage(location, "480_260", null as Drawable?, message) }
+        )
     }
 
     private fun canShare(message: MessageObject): Boolean =

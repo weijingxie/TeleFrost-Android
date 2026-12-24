@@ -19,14 +19,60 @@ internal data class BotSearchResult(val title: String, val url: String, val cate
 internal data class BotNextPage(val messageId: Int, val data: ByteArray)
 internal data class BotResultPage(val botId: Long, val results: List<BotSearchResult>, val next: BotNextPage?)
 
+internal data class BuiltinSearchBot(
+    val username: String,
+    val title: String,
+    val description: String,
+    val displayHandle: String = username
+)
+
+internal object DefaultSearchBots {
+    val entries: List<BuiltinSearchBot> = listOf(
+        BuiltinSearchBot("soso", "SOSO搜搜", "中文综合搜群与频道"),
+        BuiltinSearchBot("kuai", "快搜", "群组、频道与资源索引"),
+        BuiltinSearchBot("smss", "神马搜索", "全功能中文资源搜索"),
+        BuiltinSearchBot("cjsy", "超级索引", "群组频道极速检索", displayHandle = "CJSY")
+    )
+
+    val hotKeywords: List<String> = listOf("AI", "限免", "羊毛", "抽奖", "VPS", "NodeSeek", "Linux.do")
+
+    private val byUsernameLower: Map<String, BuiltinSearchBot> = entries.associateBy { it.username.lowercase(Locale.ROOT) }
+
+    fun displayHandle(username: String): String = byUsernameLower[username.lowercase(Locale.ROOT)]?.displayHandle ?: username
+    fun displayTitle(username: String): String = byUsernameLower[username.lowercase(Locale.ROOT)]?.title ?: "@$username"
+    fun displayDescription(username: String): String = byUsernameLower[username.lowercase(Locale.ROOT)]?.description.orEmpty()
+    fun usernames(): List<String> = entries.map { it.username }
+
+    val defaultAdFilters: List<String> = listOf(
+        "广告", "推广", "赞助", "商务合作", "置顶推广", "付费推广",
+        "博彩", "棋牌", "菠菜", "赌博", "刷单", "兼职日结",
+        "ad:", "sponsored", "[ad]", "【广告】"
+    )
+
+    /**
+     * Accepts 4..32 character Telegram usernames (legacy/collectible 4-char search bots such as
+     * @soso, @kuai, @smss, @CJSY as well as standard 5..32 char usernames), with or without @ or t.me/ prefix.
+     */
+    fun normalizeUsername(input: String): String? {
+        var raw = input.trim()
+        for (prefix in listOf("https://t.me/", "http://t.me/", "https://telegram.me/", "http://telegram.me/", "t.me/", "telegram.me/")) {
+            if (raw.startsWith(prefix, ignoreCase = true)) {
+                raw = raw.substring(prefix.length)
+                break
+            }
+        }
+        val name = raw.substringBefore('?').substringBefore('/').trim().removePrefix("@").lowercase(Locale.ROOT)
+        return name.takeIf { it.matches(Regex("[a-z][a-z0-9_]{3,31}")) }
+    }
+}
+
 internal object BotResultParser {
     private val urlPattern = Regex("""(?<![A-Za-z0-9_./@:-])(?:https?://)?(?:t\.me|telegram\.me)/[a-zA-Z0-9_+/?=&%-]+""", RegexOption.IGNORE_CASE)
-    private val publicName = Regex("[a-zA-Z0-9_]{5,32}")
+    private val publicName = Regex("[a-zA-Z0-9_]{4,32}")
     private val invite = Regex("[a-zA-Z0-9_-]{8,128}")
-    private val ads = listOf("广告", "推广", "赞助", "商务合作", "ad:", "sponsored")
 
     fun isAd(text: String, filters: Set<String>): Boolean =
-        (ads + filters).any { it.isNotBlank() && text.contains(it, ignoreCase = true) }
+        (DefaultSearchBots.defaultAdFilters + filters).any { it.isNotBlank() && text.contains(it, ignoreCase = true) }
 
     fun normalizeUrl(text: String): String? {
         val source = text.trim()
@@ -91,19 +137,43 @@ internal class BotDirectoryData(context: Context, private val account: Int) {
     private val feed = FeedData(context, account)
     private val prefs = context.getSharedPreferences("frost_bot_search_${instance.userConfig.clientUserId}", Context.MODE_PRIVATE)
 
-    fun bots(): List<String> = prefs.getStringSet("bots", emptySet()).orEmpty().sorted()
-    fun writeBots(bots: List<String>) = prefs.edit().putStringSet("bots", bots.toSet()).apply()
-    fun selected(): String? = prefs.getString("selected", null)
-    fun writeSelected(bot: String?) = prefs.edit().putString("selected", bot).apply()
+    init {
+        if (!prefs.getBoolean(KEY_SEEDED, false)) {
+            val existing = prefs.getStringSet("bots", emptySet()).orEmpty()
+            val merged = (existing + DefaultSearchBots.usernames()).map { it.lowercase(Locale.ROOT) }.toSet()
+            prefs.edit()
+                .putStringSet("bots", merged)
+                .putString("selected", prefs.getString("selected", null)?.lowercase(Locale.ROOT) ?: DefaultSearchBots.usernames().first())
+                .putBoolean("archive", prefs.getBoolean("archive", true))
+                .putBoolean(KEY_SEEDED, true)
+                .apply()
+        }
+    }
+
+    fun bots(): List<String> {
+        val raw = prefs.getStringSet("bots", emptySet()).orEmpty().map { it.lowercase(Locale.ROOT) }.distinct()
+        val builtinOrder = DefaultSearchBots.usernames().withIndex().associate { (i, u) -> u to i }
+        return raw.sortedWith(compareBy({ builtinOrder[it] ?: Int.MAX_VALUE }, { it }))
+    }
+
+    fun writeBots(bots: List<String>) = prefs.edit().putStringSet("bots", bots.map { it.lowercase(Locale.ROOT) }.toSet()).apply()
+
+    fun restoreDefaultBots(): List<String> {
+        val defaults = DefaultSearchBots.usernames()
+        val merged = (bots() + defaults).distinct()
+        writeBots(merged)
+        if (selected() !in merged) writeSelected(defaults.first())
+        return bots()
+    }
+
+    fun selected(): String? = prefs.getString("selected", null)?.lowercase(Locale.ROOT)
+    fun writeSelected(bot: String?) = prefs.edit().putString("selected", bot?.lowercase(Locale.ROOT)).apply()
     fun blocked(): Set<String> = prefs.getStringSet("blocked", emptySet()).orEmpty().toSet()
     fun writeBlocked(words: Set<String>) = prefs.edit().putStringSet("blocked", words).apply()
-    fun archive(): Boolean = prefs.getBoolean("archive", false)
+    fun archive(): Boolean = prefs.getBoolean("archive", true)
     fun writeArchive(enabled: Boolean) = prefs.edit().putBoolean("archive", enabled).apply()
 
-    fun normalizeUsername(input: String): String? {
-        val name = input.trim().removePrefix("@").lowercase(Locale.ROOT)
-        return name.takeIf { it.matches(Regex("[a-z][a-z0-9_]{4,31}")) }
-    }
+    fun normalizeUsername(input: String): String? = DefaultSearchBots.normalizeUsername(input)
 
     suspend fun search(username: String, keyword: String): BotResultPage {
         val user = resolveBot(username) ?: error("未找到此 Bot")
@@ -217,5 +287,9 @@ internal class BotDirectoryData(context: Context, private val account: Int) {
             AndroidUtilities.runOnUIThread { if (continuation.isActive) continuation.resume(response) }
         }
         continuation.invokeOnCancellation { connections.cancelRequest(id, true) }
+    }
+
+    private companion object {
+        const val KEY_SEEDED = "builtin_bots_v2_seeded"
     }
 }

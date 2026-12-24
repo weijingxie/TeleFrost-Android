@@ -91,21 +91,57 @@ object CustomHookBootstrap {
         scope.launch {
             if (FrostDefaultWallpaper.hasPersonalWallpapers(application)) {
                 repo.updateSkinConfig { current ->
-                    if (current.personalWallpapersApplied) {
-                        current
-                    } else {
-                        val dark = AppearancePreset.FROST_DARK.applyTo(current)
-                        dark.copy(
-                            personalWallpapersApplied = true,
-                            wallpaper = dark.wallpaper.copy(
-                                globalUri = FrostDefaultWallpaper.PERSONAL_GLOBAL_URI,
-                                chatOverrideUri = FrostDefaultWallpaper.PERSONAL_CHAT_URI,
-                                darkModeDimming = 0.48f,
-                                scrimAlpha = 0.36f
-                            ),
-                            glass = dark.glass.copy(surfaceAlpha = 0.66f, cardBlurRadiusDp = 5)
-                        )
+                    when {
+                        !current.personalWallpapersApplied -> {
+                            val dark = AppearancePreset.FROST_DARK.applyTo(current)
+                            dark.copy(
+                                personalWallpapersApplied = true,
+                                frostUiV2Applied = true,
+                                wallpaper = dark.wallpaper.copy(
+                                    globalUri = FrostDefaultWallpaper.PERSONAL_GLOBAL_URI,
+                                    chatOverrideUri = FrostDefaultWallpaper.PERSONAL_CHAT_URI,
+                                    darkModeDimming = 0.42f,
+                                    scrimAlpha = 0.30f
+                                ),
+                                glass = dark.glass.copy(
+                                    surfaceAlpha = 0.56f,
+                                    cardBlurRadiusDp = 12,
+                                    borderHighlightAlpha = 0.30f,
+                                    cornerRadiusDp = 20
+                                ),
+                                accent = dark.accent.copy(
+                                    useDynamicMaterialYou = false,
+                                    primaryHex = "#38BDF8"
+                                )
+                            )
+                        }
+                        !current.frostUiV2Applied -> {
+                            current.copy(
+                                frostUiV2Applied = true,
+                                accent = current.accent.copy(
+                                    useDynamicMaterialYou = false,
+                                    primaryHex = if (current.accent.primaryHex == "#4A90E2") "#38BDF8" else current.accent.primaryHex
+                                ),
+                                glass = current.glass.copy(
+                                    surfaceAlpha = current.glass.surfaceAlpha.coerceAtMost(0.58f),
+                                    borderHighlightAlpha = maxOf(current.glass.borderHighlightAlpha, 0.28f),
+                                    cornerRadiusDp = if (current.glass.cornerRadiusDp <= 18) 20 else current.glass.cornerRadiusDp
+                                )
+                            )
+                        }
+                        else -> current
                     }
+                }
+            } else {
+                repo.updateSkinConfig { current ->
+                    if (current.frostUiV2Applied) current
+                    else current.copy(
+                        frostUiV2Applied = true,
+                        accent = current.accent.copy(
+                            useDynamicMaterialYou = false,
+                            primaryHex = if (current.accent.primaryHex == "#4A90E2") "#38BDF8" else current.accent.primaryHex
+                        )
+                    )
                 }
             }
             repo.skinConfigFlow.collect { config ->
