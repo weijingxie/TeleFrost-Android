@@ -1,11 +1,15 @@
 package com.telefrost.customui.nav
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.telefrost.customui.bridge.CustomHookBootstrap
+import com.telefrost.customui.skin.ContrastGuard
 import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.CustomHookBridge
@@ -43,7 +47,7 @@ internal class MessageCategoryBar(
 
     init {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(6f), 0, dp(6f), 0)
+        setPadding(dp(8f), dp(2f), dp(8f), dp(2f))
         val scroller = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(chips)
@@ -52,7 +56,10 @@ internal class MessageCategoryBar(
         chips.gravity = Gravity.CENTER_VERTICAL
         for (category in MessageCategory.entries) {
             val chip = button(category.title)
-            chips.addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40f)))
+            val lp = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34f)).apply {
+                marginEnd = dp(4f)
+            }
+            chips.addView(chip, lp)
             chip.setOnClickListener {
                 if (category == MessageCategory.SAVED) {
                     actions.openSaved()
@@ -62,7 +69,9 @@ internal class MessageCategoryBar(
             }
         }
         val switcher = button("账号")
-        switcher.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        switcher.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34f)).apply {
+            marginStart = dp(4f)
+        }
         switcher.contentDescription = "切换账号"
         switcher.setOnClickListener { actions.switchAccount(it) }
         addView(switcher)
@@ -77,25 +86,56 @@ internal class MessageCategoryBar(
     private fun button(title: String) = TextView(context).apply {
         text = title
         gravity = Gravity.CENTER
-        textSize = 14f
+        textSize = 13.5f
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        setPadding(dp(10f), 0, dp(10f), 0)
+        setPadding(dp(11f), 0, dp(11f), 0)
         isFocusable = true
-        setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
     }
 
     private fun updateColors() {
-        val dark = Theme.isCurrentThemeDark()
-        val foreground = if (dark) 0xFFF5F9FF.toInt() else 0xFF152537.toInt()
-        val accent = if (dark) 0xFFC5E8FF.toInt() else 0xFF17446A.toInt()
-        val selectedFill = if (dark) 0xFF233E5A.toInt() else 0xFFD9EAF8.toInt()
-        setBackgroundColor(if (dark) 0xFF111C2D.toInt() else 0xFFF7FAFD.toInt())
-        getChildAt(1)?.let { (it as TextView).setTextColor(accent) }
+        val dark = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(true)
+        val skin = runCatching { CustomHookBootstrap.currentSkinConfig() }.getOrNull()
+        val accentColor = runCatching {
+            Color.parseColor(skin?.accent?.primaryHex ?: "#38BDF8")
+        }.getOrDefault(Color.parseColor("#38BDF8"))
+
+        val barColor = if (dark) {
+            ContrastGuard.withAlpha(0xFF0D1726.toInt(), 0.72f)
+        } else {
+            ContrastGuard.withAlpha(0xFFF6FAFF.toInt(), 0.78f)
+        }
+        background = GradientDrawable().apply {
+            setColor(barColor)
+            setStroke(
+                dp(0.8f),
+                if (dark) Color.parseColor("#22FFFFFF") else Color.parseColor("#181E3A5F")
+            )
+        }
+
+        val foreground = if (dark) Color.parseColor("#E2E8F0") else Color.parseColor("#1E293B")
+        val activeText = if (dark) Color.WHITE else accentColor
+        val selectedBg = ContrastGuard.withAlpha(accentColor, if (dark) 0.28f else 0.16f)
+        val selectedBorder = ContrastGuard.withAlpha(accentColor, if (dark) 0.65f else 0.45f)
+
+        (getChildAt(1) as? TextView)?.apply {
+            setTextColor(accentColor)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(17f)
+                setColor(ContrastGuard.withAlpha(accentColor, if (dark) 0.14f else 0.10f))
+                setStroke(dp(1f), ContrastGuard.withAlpha(accentColor, if (dark) 0.38f else 0.28f))
+            }
+        }
         for (i in 0 until chips.childCount) {
             val chip = chips.getChildAt(i) as TextView
             chip.isSelected = i == active
-            chip.setTextColor(if (chip.isSelected) accent else foreground)
-            chip.background = if (chip.isSelected) Theme.createRoundRectDrawable(dp(14f), selectedFill) else null
+            chip.setTextColor(if (chip.isSelected) activeText else foreground)
+            chip.background = if (chip.isSelected) {
+                GradientDrawable().apply {
+                    cornerRadius = dp(17f)
+                    setColor(selectedBg)
+                    setStroke(dp(1f), selectedBorder)
+                }
+            } else null
         }
     }
 }

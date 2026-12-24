@@ -173,6 +173,10 @@ enum class DockStyle {
     CLASSIC_BAR
 }
 
+/**
+ * Reserved for future bubble renderer integration (not yet wired to ChatActivity).
+ * Kept in SkinConfig for JSON schema v1 backwards compatibility.
+ */
 @Serializable
 enum class BubbleStyle {
     GLASS_ROUNDED,
@@ -180,6 +184,10 @@ enum class BubbleStyle {
     SOFT_FLAT
 }
 
+/**
+ * Reserved for future avatar shape integration (not yet wired to list renderers).
+ * Kept in SkinConfig for JSON schema v1 backwards compatibility.
+ */
 @Serializable
 enum class AvatarShape {
     ROUNDED_SQUARE,

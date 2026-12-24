@@ -38,11 +38,12 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,9 +80,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.host.ComposeHostFragment
+import com.telefrost.customui.safety.SafetyGuard
+import com.telefrost.customui.settings.HardcorePreferences
 import java.text.Collator
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.AndroidUtilities
@@ -125,13 +130,24 @@ class FrostDirectoryFragment : ComposeHostFragment() {
         var kind by remember { mutableStateOf(DirectoryKind.CONTACT) }
         var byActivity by remember { mutableStateOf(false) }
         var filter by remember { mutableStateOf("") }
-        var query by remember(botData) { mutableStateOf("") }
         var bots by remember(botData) { mutableStateOf(botData.bots()) }
         var selected by remember(botData) { mutableStateOf(botData.selected()?.takeIf { it in bots } ?: bots.firstOrNull()) }
+        val initialCache = remember(botData, selected) { selected?.let { botData.cachedResult(it) } }
+        var query by remember(botData) { mutableStateOf(initialCache?.first.orEmpty()) }
         var manage by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var info by remember { mutableStateOf<String?>(null) }
-        var page by remember(botData) { mutableStateOf<BotResultPage?>(null) }
+        var page by remember(botData) { mutableStateOf(initialCache?.second) }
+        var cooldownSec by remember(botData) { mutableIntStateOf(botData.remainingCooldownSeconds()) }
+        var pendingInviteUrl by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(botData, appear, busy, cooldownSec > 0) {
+            cooldownSec = botData.remainingCooldownSeconds()
+            while (cooldownSec > 0) {
+                delay(500L)
+                cooldownSec = botData.remainingCooldownSeconds()
+            }
+        }
 
         DisposableEffect(currentAccount) {
             val center = NotificationCenter.getInstance(currentAccount)
@@ -151,10 +167,24 @@ class FrostDirectoryFragment : ComposeHostFragment() {
             directory(kind, byActivity, filter)
         }
 
+        val openResultUrl: (String) -> Unit = { url ->
+            if (HardcorePreferences.enabled(HardcorePreferences.KEY_SAFETY_LINK_CONFIRM) && SafetyGuard.isInviteLink(url)) {
+                pendingInviteUrl = url
+            } else {
+                parentActivity?.let { Browser.openUrl(it, url) }
+            }
+        }
+
         val runSearch: (String) -> Unit = { rawKeyword ->
             val bot = selected
             val keyword = rawKeyword.trim()
-            if (!busy && bot != null && keyword.isNotBlank()) {
+            val remain = botData.remainingCooldownSeconds()
+            if (busy || bot == null || keyword.isBlank()) {
+                // ignore
+            } else if (remain > 0) {
+                cooldownSec = remain
+                info = "安全冷却中，请 ${remain} 秒后再搜索"
+            } else {
                 query = keyword
                 page = null
                 info = null
@@ -168,6 +198,7 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                         info = ex.message
                     } finally {
                         busy = false
+                        cooldownSec = botData.remainingCooldownSeconds()
                     }
                 }
             }
@@ -194,7 +225,7 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                     ) {
                         FrostTabTitle(
                             title = "联系人与发现",
-                            subtitle = if (bots.isNotEmpty()) "已内置 ${bots.size} 个可用搜群 Bot" else "添加 Bot 后即可聚合搜索",
+                            subtitle = if (bots.isNotEmpty()) "已内置 ${bots.size} 个 Bot · 大号冷却保护" else "添加 Bot 后即可聚合搜索",
                             modifier = Modifier.weight(1f)
                         )
                         FrostIconButton(
@@ -240,7 +271,8 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                                     onClick = {
                                         selected = bot
                                         botData.writeSelected(bot)
-                                        page = null
+                                        val cached = botData.cachedResult(bot)
+                                        page = cached?.second
                                         info = null
                                     }
                                 )
@@ -262,11 +294,15 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                                 overflow = TextOverflow.Ellipsis
                             )
                             FrostIconButton(
-                                label = if (busy) "搜索中" else "搜索",
-                                icon = Icons.Rounded.Search,
+                                label = when {
+                                    busy -> "搜索中"
+                                    cooldownSec > 0 -> "冷却 ${cooldownSec}s"
+                                    else -> "搜索"
+                                },
+                                icon = if (cooldownSec > 0 && !busy) Icons.Rounded.Schedule else Icons.Rounded.Search,
                                 onClick = { runSearch(query) },
-                                emphasized = true,
-                                enabled = !busy && selected != null && query.isNotBlank()
+                                emphasized = cooldownSec == 0,
+                                enabled = !busy && cooldownSec == 0 && selected != null && query.isNotBlank()
                             )
                         }
                     } else {
@@ -312,26 +348,31 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val hotEnabled = !busy && cooldownSec == 0 && selected != null
                         DefaultSearchBots.hotKeywords.forEach { kw ->
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.06f))
+                                    .background(if (dark) Color.White.copy(alpha = if (hotEnabled) 0.08f else 0.04f) else Color(0xFF0F172A).copy(alpha = 0.06f))
                                     .border(
                                         0.8.dp,
                                         if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF1E3A5F).copy(alpha = 0.10f),
                                         CircleShape
                                     )
-                                    .clickable(enabled = !busy && selected != null) { runSearch(kw) }
+                                    .clickable(enabled = hotEnabled) { runSearch(kw) }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(kw, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f))
+                                Text(
+                                    kw,
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hotEnabled) 0.9f else 0.45f)
+                                )
                             }
                         }
                     }
 
                     val statusText = when {
-                        busy -> "正在向 @${selected?.let(DefaultSearchBots::displayHandle)} 请求搜索结果…"
+                        busy -> "正在监听 @${selected?.let(DefaultSearchBots::displayHandle)} 回复（已降频省流）…"
                         info != null -> info
                         page != null && page?.results.isNullOrEmpty() -> "暂无符合条件的 Telegram 链接，可换个关键词或切换 Bot 重试。"
                         else -> null
@@ -355,15 +396,25 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                 }
             }
 
-            val results = page?.results.orEmpty()
-            if (results.isNotEmpty()) {
+            val currentPage = page
+            val results = currentPage?.results.orEmpty()
+            if (results.isNotEmpty() || (currentPage?.blockedCount ?: 0) > 0) {
                 item {
+                    val blockedCount = currentPage?.blockedCount ?: 0
                     FrostSectionCard(
                         title = "搜索结果",
-                        subtitle = "共 ${results.size} 条 · 已自动过滤广告词",
+                        subtitle = buildString {
+                            append("共 ${results.size} 条")
+                            if (blockedCount > 0) append(" · 已拦截 $blockedCount 条广告/赌博/社工")
+                            else if (HardcorePreferences.enabled(HardcorePreferences.KEY_AD_FILTER_ENABLED)) append(" · 已开启精准屏蔽")
+                        },
                         icon = Icons.Rounded.Search,
                         trailing = {
-                            TextButton(onClick = { page = null; info = null }) { Text("清空") }
+                            TextButton(onClick = {
+                                selected?.let { botData.clearCachedResult(it) }
+                                page = null
+                                info = null
+                            }) { Text("清空") }
                         }
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,7 +435,7 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                                             if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF1E3A5F).copy(alpha = 0.08f),
                                             RoundedCornerShape(13.dp)
                                         )
-                                        .clickable { parentActivity?.let { Browser.openUrl(it, result.url) } }
+                                        .clickable { openResultUrl(result.url) }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -429,28 +480,38 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                                 }
                             }
 
-                            val current = page
-                            val next = current?.next
-                            if (current != null && next != null) {
+                            val next = currentPage?.next
+                            val activeBot = selected
+                            if (currentPage != null && next != null && activeBot != null) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                                     FrostIconButton(
-                                        label = if (busy) "加载中…" else "加载下一页",
-                                        icon = Icons.Rounded.Add,
-                                        emphasized = true,
-                                        enabled = !busy,
+                                        label = when {
+                                            busy -> "加载中…"
+                                            cooldownSec > 0 -> "冷却 ${cooldownSec}s"
+                                            else -> "加载下一页"
+                                        },
+                                        icon = if (cooldownSec > 0 && !busy) Icons.Rounded.Schedule else Icons.Rounded.Add,
+                                        emphasized = cooldownSec == 0,
+                                        enabled = !busy && cooldownSec == 0,
                                         onClick = {
                                             busy = true
                                             info = null
                                             scope.launch {
                                                 try {
-                                                    val loaded = botData.next(current.botId, next)
-                                                    page = loaded.copy(results = (current.results + loaded.results).distinctBy { it.url })
+                                                    val loaded = botData.next(activeBot, currentPage.botId, query.trim(), next)
+                                                    val merged = loaded.copy(
+                                                        results = (currentPage.results + loaded.results).distinctBy { it.url },
+                                                        blockedCount = currentPage.blockedCount + loaded.blockedCount
+                                                    )
+                                                    botData.cacheResult(activeBot, query.trim(), merged)
+                                                    page = merged
                                                 } catch (ex: CancellationException) {
                                                     throw ex
                                                 } catch (ex: IllegalStateException) {
                                                     info = ex.message
                                                 } finally {
                                                     busy = false
+                                                    cooldownSec = botData.remainingCooldownSeconds()
                                                 }
                                             }
                                         }
@@ -599,6 +660,29 @@ class FrostDirectoryFragment : ComposeHostFragment() {
             }
         }
 
+        pendingInviteUrl?.let { inviteUrl ->
+            AlertDialog(
+                onDismissRequest = { pendingInviteUrl = null },
+                icon = { Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFF59E0B)) },
+                title = { Text("陌生邀请链接安全提示", fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Text(
+                        "你即将打开外部邀请链接：\n$inviteUrl\n\n请谨防钓鱼、转账与索要验证码；可在「硬核魔改 → 大号安全护航」中关闭此提示。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingInviteUrl = null
+                        parentActivity?.let { Browser.openUrl(it, inviteUrl) }
+                    }) { Text("确认打开") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingInviteUrl = null }) { Text("取消") }
+                }
+            )
+        }
+
         if (manage) ManageBots(botData, bots, { manage = false }) { newBots ->
             bots = newBots
             if (selected !in newBots) {
@@ -615,13 +699,15 @@ class FrostDirectoryFragment : ComposeHostFragment() {
         var input by remember { mutableStateOf("") }
         var blocked by remember { mutableStateOf(data.blocked().joinToString(", ")) }
         var archived by remember { mutableStateOf(data.archive()) }
+        var cooldownOn by remember { mutableStateOf(HardcorePreferences.enabled(HardcorePreferences.KEY_SEARCH_COOLDOWN)) }
+        var adFilterOn by remember { mutableStateOf(HardcorePreferences.enabled(HardcorePreferences.KEY_AD_FILTER_ENABLED)) }
         var invalid by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = close,
-            title = { Text("搜群 Bot 管理", fontWeight = FontWeight.SemiBold) },
+            title = { Text("搜群 Bot 与防风控设置", fontWeight = FontWeight.SemiBold) },
             text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         OutlinedTextField(
                             value = input,
@@ -696,12 +782,26 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                         }
                     }
                     item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("搜索 8 秒安全冷却", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text("降低大号高频触发风控概率", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = cooldownOn, onCheckedChange = { cooldownOn = it })
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("精准屏蔽广告/赌博/社工", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text("保留社群、机场导流、正常羊毛/限免/抽奖", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = adFilterOn, onCheckedChange = { adFilterOn = it })
+                        }
                         OutlinedTextField(
                             value = blocked,
                             onValueChange = { blocked = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("自定义广告过滤词") },
-                            placeholder = { Text("已内置常见广告词，可继续补充") }
+                            label = { Text("自定义补充屏蔽词（双端同步）") },
+                            placeholder = { Text("用逗号或换行分隔") }
                         )
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -715,7 +815,9 @@ class FrostDirectoryFragment : ComposeHostFragment() {
             },
             confirmButton = {
                 TextButton({
-                    data.writeBlocked(blocked.split(',', '，', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet())
+                    HardcorePreferences.set(HardcorePreferences.KEY_SEARCH_COOLDOWN, cooldownOn)
+                    HardcorePreferences.set(HardcorePreferences.KEY_AD_FILTER_ENABLED, adFilterOn)
+                    HardcorePreferences.setCustomAdWordsFromText(blocked)
                     data.writeArchive(archived)
                     close()
                 }) { Text("保存") }

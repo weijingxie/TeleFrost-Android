@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -86,6 +87,8 @@ import androidx.lifecycle.lifecycleScope
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.ListDensity
 import com.telefrost.customui.host.ComposeHostFragment
+import com.telefrost.customui.safety.AdFilterEngine
+import com.telefrost.customui.safety.SafetyGuard
 import com.telefrost.customui.settings.HardcorePreferences
 import java.io.IOException
 import java.text.DateFormat
@@ -155,10 +158,16 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         var sourceEditor by remember { mutableStateOf(false) }
         var toolbox by remember { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
+        var lastHandledRefresh by remember(repo) { mutableIntStateOf(-1) }
         var loading by remember { mutableStateOf(false) }
         var incomplete by remember { mutableStateOf(false) }
-        var feed by remember(repo) { mutableStateOf(emptyList<FeedEntry>()) }
-        var loadedSources by remember(repo) { mutableStateOf(emptySet<String>()) }
+        var floodNotice by remember { mutableStateOf<String?>(null) }
+        var adFilterEnabled by remember(appearanceTick) { mutableStateOf(HardcorePreferences.enabled(HardcorePreferences.KEY_AD_FILTER_ENABLED)) }
+        var customAdWords by remember(appearanceTick) { mutableStateOf(HardcorePreferences.customAdWords()) }
+        var pendingExternalRec by remember { mutableStateOf<FeedRecommendation?>(null) }
+        val initialSnap = remember(repo, sources) { repo.cachedSnapshot(sources) }
+        var feed by remember(repo) { mutableStateOf(initialSnap?.entries.orEmpty()) }
+        var loadedSources by remember(repo) { mutableStateOf(initialSnap?.sources.orEmpty()) }
         val translations = remember(repo) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
         val translating = remember(repo) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
 
@@ -167,38 +176,86 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 feed = emptyList()
                 loadedSources = emptySet()
                 incomplete = false
+                floodNotice = null
                 loading = false
                 return@LaunchedEffect
             }
+            val manualRefresh = refresh != lastHandledRefresh && refresh > 0
+            val cached = repo.cachedSnapshot(sources)
+            if (!manualRefresh && repo.isSnapshotFresh(cached)) {
+                feed = cached!!.entries
+                loadedSources = cached.sources
+                incomplete = cached.incomplete
+                floodNotice = cached.floodWaitSeconds?.let { "触发 Telegram 频控保护（建议 ${it}s 后再手动刷新）" }
+                loading = false
+                return@LaunchedEffect
+            }
+            lastHandledRefresh = refresh
             loading = true
+            floodNotice = null
+            repo.clearFloodWait()
+
             val recommended = feedChannelRecommendations().filter { it.sourceKey in sources }
+            val pubQueue = Semaphore(SafetyGuard.MAX_FEED_CONCURRENCY)
             val publicChannels = coroutineScope {
-                recommended.map { entry ->
-                    async { withTimeoutOrNull(10_000) { repo.resolvePublicChannel(entry) } }
+                recommended.mapIndexed { idx, entry ->
+                    async {
+                        pubQueue.withPermit {
+                            if (repo.lastFloodWaitSeconds != null) return@withPermit null
+                            if (idx > 0) delay(SafetyGuard.FEED_REQUEST_STAGGER_MS)
+                            withTimeoutOrNull(10_000) { repo.resolvePublicChannel(entry) }
+                        }
+                    }
                 }.awaitAll()
             }
             val selected = (repo.resolveChannels(sources) + publicChannels.filterNotNull()).distinctBy { it.id }
-            val queue = Semaphore(4)
+            val queue = Semaphore(SafetyGuard.MAX_FEED_CONCURRENCY)
             val response = coroutineScope {
-                selected.map { channel ->
+                selected.mapIndexed { idx, channel ->
                     async {
                         queue.withPermit {
                             val dialogId = -channel.id
+                            val cachedMsgs = repo.controller.dialogMessage[dialogId].orEmpty()
+                            if (repo.lastFloodWaitSeconds != null) {
+                                return@withPermit cachedMsgs.filter { !it.isSponsored && it.id > 0 }.map { FeedEntry(channel, it) } to true
+                            }
+                            if (idx > 0) delay(SafetyGuard.FEED_REQUEST_STAGGER_MS)
                             val messages = withTimeoutOrNull(15_000) { repo.history(dialogId, count = 12) }
-                            val cached = repo.controller.dialogMessage[dialogId].orEmpty()
-                            (messages ?: cached).filter { !it.isSponsored && it.id > 0 }.map { FeedEntry(channel, it) } to
+                            (messages ?: cachedMsgs).filter { !it.isSponsored && it.id > 0 }.map { FeedEntry(channel, it) } to
                                 (messages == null)
                         }
                     }
                 }.awaitAll()
             }
-            incomplete = publicChannels.any { it == null } || response.any { it.second }
-            feed = response.flatMap { it.first }.distinctBy { it.key }.sortedByDescending { it.message.messageOwner.date }
+            val nextIncomplete = publicChannels.any { it == null } || response.any { it.second }
+            val nextEntries = response.flatMap { it.first }.distinctBy { it.key }.sortedByDescending { it.message.messageOwner.date }
+            val floodSec = repo.lastFloodWaitSeconds
+            repo.saveSnapshot(
+                CachedFeedSnapshot(
+                    sources = sources,
+                    entries = nextEntries,
+                    incomplete = nextIncomplete,
+                    fetchedAtMs = System.currentTimeMillis(),
+                    floodWaitSeconds = floodSec
+                )
+            )
+            incomplete = nextIncomplete
+            floodNotice = floodSec?.let { "触发 Telegram 频控保护（建议 ${it}s 后再手动刷新）" }
+            feed = nextEntries
             loadedSources = sources
             loading = false
         }
 
-        val visibleFeed = if (loadedSources == sources) feed.filter { !hideRead || it.key !in read } else emptyList()
+        val readFiltered = if (loadedSources == sources) feed.filter { !hideRead || it.key !in read } else emptyList()
+        val (visibleFeed, blockedFeedCount) = remember(readFiltered, adFilterEnabled, customAdWords) {
+            AdFilterEngine.filterList(
+                items = readFiltered,
+                enabled = adFilterEnabled,
+                customFilters = customAdWords,
+                textOf = { it.message.feedText() },
+                urlOf = { entry -> FeedLinks.inMessage(entry.message).joinToString(" ") { it.url } }
+            )
+        }
 
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             FrostTabPanel(
@@ -243,12 +300,31 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                         onCheckedChange = { hideRead = it; repo.saveHideSeen(it) },
                         modifier = Modifier.semantics { contentDescription = "隐藏已读情报" }
                     )
+                    if (blockedFeedCount > 0 || adFilterEnabled) {
+                        FrostTagBadge(
+                            text = if (blockedFeedCount > 0) "已拦截 $blockedFeedCount 条" else "已滤广告",
+                            color = if (blockedFeedCount > 0) Color(0xFFF59E0B) else Color(0xFF34D399),
+                            modifier = Modifier.clickable {
+                                val next = !adFilterEnabled
+                                adFilterEnabled = next
+                                HardcorePreferences.set(HardcorePreferences.KEY_AD_FILTER_ENABLED, next)
+                                toast(if (next) "已开启广告/赌博/社工精准过滤" else "已暂停过滤，显示全部消息")
+                            }
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     FrostIconButton(
                         label = if (loading) "更新中" else "刷新",
                         icon = Icons.Rounded.Refresh,
                         enabled = !loading && sources.isNotEmpty(),
                         onClick = { refresh++ }
+                    )
+                }
+                if (floodNotice != null) {
+                    Text(
+                        floodNotice!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF59E0B)
                     )
                 }
             }
@@ -270,6 +346,13 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                             val next = if (key in sources) sources - key else sources + key
                             repo.saveSources(next)
                             sources = next
+                        },
+                        onOpenExternal = { rec ->
+                            if (!rec.canAddToFeed && HardcorePreferences.enabled(HardcorePreferences.KEY_SAFETY_LINK_CONFIRM)) {
+                                pendingExternalRec = rec
+                            } else {
+                                parentActivity?.let { Browser.openUrl(it, rec.url) }
+                            }
                         }
                     )
                 }
@@ -454,6 +537,29 @@ class FrostDiscoverFragment : ComposeHostFragment() {
             }
         }
 
+        pendingExternalRec?.let { rec ->
+            AlertDialog(
+                onDismissRequest = { pendingExternalRec = null },
+                icon = { Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFF59E0B)) },
+                title = { Text("抽奖/外部入口安全提示", fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Text(
+                        "即将打开「${rec.title}」（@${rec.username}）。\n\n参与抽奖或互动时请勿转账、勿提交短信/登录验证码、勿授权未知登录；可在「硬核魔改 → 大号安全护航」中关闭此提醒。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingExternalRec = null
+                        parentActivity?.let { Browser.openUrl(it, rec.url) }
+                    }) { Text("已知晓并打开") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingExternalRec = null }) { Text("取消") }
+                }
+            )
+        }
+
         if (sourceEditor) SourceEditor(repo, sources, { sourceEditor = false }) {
             sources = it
             repo.saveSources(it)
@@ -491,7 +597,8 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         selectedSources: Set<String>,
         onSelectCategory: (String) -> Unit,
         toggleExpanded: () -> Unit,
-        toggleSource: (FeedRecommendation) -> Unit
+        toggleSource: (FeedRecommendation) -> Unit,
+        onOpenExternal: (FeedRecommendation) -> Unit
     ) {
         val dark = isFrostDark()
         val totalCount = remember { feedRecommendations.values.sumOf { it.size } }
@@ -577,7 +684,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                         else Color(0xFF1E3A5F).copy(alpha = 0.08f),
                                         RoundedCornerShape(14.dp)
                                     )
-                                    .clickable { parentActivity?.let { Browser.openUrl(it, rec.url) } }
+                                    .clickable { onOpenExternal(rec) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
@@ -628,7 +735,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                         FrostIconButton(
                                             label = "打开",
                                             icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                                            onClick = { parentActivity?.let { Browser.openUrl(it, rec.url) } }
+                                            onClick = { onOpenExternal(rec) }
                                         )
                                     }
                                 }

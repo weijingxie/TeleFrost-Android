@@ -82,8 +82,7 @@ private data class AccountSummary(
 )
 
 /**
- * Tab 4 · 我 & 模式/装扮中心 (Stage 3 Foundation, expanded into full Theme Studio in Stage 6).
- * Works both inside MainTabsActivity (Tab 4) and as a pushed secondary page from MINIMALIST mode.
+ * Mode/theme studio pushed when opening settings from MINIMALIST mode (where the bottom dock is hidden).
  */
 class FrostMeFragment @JvmOverloads constructor(
     args: Bundle? = null
@@ -807,7 +806,7 @@ class FrostMeFragment @JvmOverloads constructor(
                                 color = primaryText
                             )
                             Text(
-                                text = "隐私与安全、聊天主题、代理连接、数据与存储（Stage 6 将扩展完整皮肤工坊）",
+                                text = "隐私与安全、聊天主题、代理连接、数据与存储",
                                 fontSize = 12.sp,
                                 color = secondaryText
                             )

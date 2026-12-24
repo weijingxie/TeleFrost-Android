@@ -36,14 +36,20 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -71,11 +77,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.AccentConfig
+import com.telefrost.customui.config.AppMode
 import com.telefrost.customui.config.AppearancePreset
+import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.ListDensity
+import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.config.TranslationProviderType
 import com.telefrost.customui.host.ComposeHostFragment
+import com.telefrost.customui.nav.AppModePolicy
 import com.telefrost.customui.skin.ContrastGuard
 import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostGlassCard
@@ -373,6 +383,75 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
                                 onCheckedChange = { enabled ->
                                     update { it.copy(glass = it.glass.copy(borderHighlightAlpha = if (enabled) 0.30f else 0f)) }
                                 }
+                            )
+                        }
+                    }
+                }
+
+                // 6. Mode, Dock Style & Performance Tier (consolidated from FrostMeFragment)
+                FrostSectionCard(
+                    title = "形态与底部栏",
+                    subtitle = "切换应用形态与导航栏样式，实时生效",
+                    icon = Icons.Rounded.DashboardCustomize
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            AppMode.ALL_IN_ONE to "全能 4-Tab",
+                            AppMode.READER to "沉浸阅读",
+                            AppMode.MINIMALIST to "极简克制"
+                        ).forEach { (mode, title) ->
+                            FrostPillChip(
+                                label = title,
+                                selected = config.appMode == mode,
+                                onClick = { update { it.copy(appMode = mode) } }
+                            )
+                        }
+                    }
+                    Text(
+                        AppModePolicy.resolve(config.appMode).descriptionZh,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                    Text("底部导航栏样式", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FrostPillChip(
+                            label = "悬浮磨砂胶囊",
+                            selected = config.layout.dockStyle == DockStyle.FLOATING_PILL,
+                            onClick = { update { it.copy(layout = it.layout.copy(dockStyle = DockStyle.FLOATING_PILL)) } }
+                        )
+                        FrostPillChip(
+                            label = "传统贴底栏",
+                            selected = config.layout.dockStyle == DockStyle.CLASSIC_BAR,
+                            onClick = { update { it.copy(layout = it.layout.copy(dockStyle = DockStyle.CLASSIC_BAR)) } }
+                        )
+                    }
+                }
+
+                FrostSectionCard(
+                    title = "磨砂性能分级",
+                    subtitle = "可根据发热与续航灵活切换渲染档位",
+                    icon = Icons.Rounded.Speed
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            PerformanceTier.TIER_REALTIME_GLASS to "实时磨砂",
+                            PerformanceTier.TIER_STATIC_BLUR to "静态模糊",
+                            PerformanceTier.TIER_SOLID to "极速纯色"
+                        ).forEach { (tier, title) ->
+                            FrostPillChip(
+                                label = title,
+                                selected = config.performanceTier == tier,
+                                onClick = { update { it.copy(performanceTier = tier) } }
                             )
                         }
                     }
@@ -740,6 +819,19 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
         } else 0.92f
         val translation by CustomHookBootstrap.translationConfig.collectAsState()
         val scope = rememberCoroutineScope()
+        var customAdDraft by remember { mutableStateOf(HardcorePreferences.customAdWords().joinToString(", ")) }
+        var cacheCount by remember {
+            mutableStateOf(CustomHookBootstrap.getTranslationController()?.getManager()?.cacheEntryCount() ?: 0)
+        }
+        var testStatus by remember { mutableStateOf<String?>(null) }
+        var testRunning by remember { mutableStateOf(false) }
+        var apiEndpointDraft by remember(translation.customApiEndpoint) {
+            mutableStateOf(translation.customApiEndpoint.orEmpty())
+        }
+        var apiKeyDraft by remember(translation.customApiKey) {
+            mutableStateOf(translation.customApiKey.orEmpty())
+        }
+        val dividerColor = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f)
 
         Column(
             modifier = Modifier
@@ -747,7 +839,7 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = alpha))
                 .navigationBarsPadding()
         ) {
-            SettingsPageTitle("硬核魔改", "防撤回 · 幽灵模式 · 多引擎翻译", topPadding) { finishFragment() }
+            SettingsPageTitle("硬核魔改", "大号护航 · 精准屏蔽 · 幽灵模式 · 全场景翻译", topPadding) { finishFragment() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -756,24 +848,80 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
                     .padding(start = 15.dp, end = 15.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                FrostTabPanel {
-                    HardcoreSwitch("防撤回", "已缓存的普通来信可保留并标记。阅后即焚、受保护内容和私密聊天照常处理。", "retain_recalled")
-                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
-                    Text("幽灵模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    HardcoreSwitch("隐藏已读回执", "普通会话的历史读取仅在本机更新。", "hide_read")
-                    HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", "hide_typing")
-                    HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", "hide_online")
-                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
-                    HardcoreSwitch("隐藏频道赞助广告", "重新打开频道后生效。", "hide_sponsored")
-                    HardcoreSwitch("默认无来源转发", "转发预览中仍可调整是否保留来源。", "hide_forward_source")
+                FrostSectionCard(
+                    title = "大号安全护航",
+                    subtitle = "降低高频搜群与陌生外链触发风控/诈骗风险",
+                    icon = Icons.Rounded.Shield
+                ) {
+                    HardcoreSwitch(
+                        "搜索 8 秒安全冷却",
+                        "每次搜群或翻页后自动冷却 8 秒；遇 FloodWait 自动锁定倒计时。",
+                        HardcorePreferences.KEY_SEARCH_COOLDOWN
+                    )
+                    HardcoreSwitch(
+                        "陌生邀请与抽奖 Bot 二次确认",
+                        "打开 t.me/+ 邀请或抽奖 Bot/群前弹出防诈提醒。",
+                        HardcorePreferences.KEY_SAFETY_LINK_CONFIRM
+                    )
+                    HardcoreSwitch(
+                        "双端精准广告/赌博/社工屏蔽",
+                        "搜群与情报流同步拦截推广、赌博、社工灰产；明确保留社群、机场导流、正常羊毛/限免/抽奖。",
+                        HardcorePreferences.KEY_AD_FILTER_ENABLED
+                    )
+                    OutlinedTextField(
+                        value = customAdDraft,
+                        onValueChange = { customAdDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("自定义补充屏蔽词（双端共享）") },
+                        placeholder = { Text("逗号或换行分隔") },
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    FrostIconButton(
+                        label = "保存自定义屏蔽词",
+                        icon = Icons.Rounded.Check,
+                        emphasized = true,
+                        onClick = {
+                            HardcorePreferences.setCustomAdWordsFromText(customAdDraft)
+                            parentActivity?.let { Toast.makeText(it, "已保存自定义屏蔽词", Toast.LENGTH_SHORT).show() }
+                        }
+                    )
                 }
+
                 FrostTabPanel {
-                    HardcoreSwitch("一键翻译", "默认译为简体中文。首选服务不可用时，会尝试其他翻译服务和 Telegram。", "quick_translation")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((provider, title) in listOf(
-                            TranslationProviderType.GOOGLE_FREE to "Google 翻译",
-                            TranslationProviderType.BING_FREE to "微软翻译"
-                        )) {
+                    HardcoreSwitch("防撤回", "已缓存的普通来信可保留并标记。阅后即焚、受保护内容和私密聊天照常处理。", HardcorePreferences.KEY_RETAIN_RECALLED)
+                    HorizontalDivider(color = dividerColor)
+                    Text("幽灵模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    HardcoreSwitch("隐藏已读回执", "普通会话的历史读取仅在本机更新。", HardcorePreferences.KEY_HIDE_READ)
+                    HardcoreSwitch("隐藏输入状态", "普通会话中关闭正在输入、录音和上传提示。", HardcorePreferences.KEY_HIDE_TYPING)
+                    HardcoreSwitch("隐藏在线更新", "关闭此客户端主动上报在线状态。", HardcorePreferences.KEY_HIDE_ONLINE)
+                    HorizontalDivider(color = dividerColor)
+                    HardcoreSwitch("隐藏频道赞助广告", "默认开启，重新打开频道后生效。", HardcorePreferences.KEY_HIDE_SPONSORED)
+                    HardcoreSwitch("默认无来源转发", "转发预览中仍可调整是否保留来源。", HardcorePreferences.KEY_HIDE_FORWARD_SOURCE)
+                }
+
+                FrostSectionCard(
+                    title = "全场景翻译引擎",
+                    subtitle = "默认译为简体中文，主引擎异常自动降级",
+                    icon = Icons.Rounded.Translate
+                ) {
+                    HardcoreSwitch(
+                        "一键翻译",
+                        "启用消息翻译、整窗翻译与情报流快捷翻译。",
+                        HardcorePreferences.KEY_QUICK_TRANSLATION
+                    )
+                    val providers = listOf(
+                        TranslationProviderType.GOOGLE_FREE to "Google 免密",
+                        TranslationProviderType.BING_FREE to "微软免密",
+                        TranslationProviderType.TELEGRAM_NATIVE to "TG 原生",
+                        TranslationProviderType.DEEPL to "DeepL",
+                        TranslationProviderType.OPENAI_COMPATIBLE to "OpenAI",
+                        TranslationProviderType.GEMINI to "Gemini"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        providers.forEach { (provider, title) ->
                             FrostPillChip(
                                 label = title,
                                 selected = translation.provider == provider,
@@ -785,12 +933,130 @@ class AdvancedSettingsFragment : ComposeHostFragment() {
                             )
                         }
                     }
-                    HorizontalDivider(color = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF1E3A5F).copy(alpha = 0.08f))
+                    val needsKey = translation.provider == TranslationProviderType.DEEPL ||
+                        translation.provider == TranslationProviderType.OPENAI_COMPATIBLE ||
+                        translation.provider == TranslationProviderType.GEMINI
+                    if (needsKey) {
+                        OutlinedTextField(
+                            value = apiEndpointDraft,
+                            onValueChange = {
+                                apiEndpointDraft = it
+                                scope.launch {
+                                    CustomHookBootstrap.requireRepository().updateTranslationConfig { cfg ->
+                                        cfg.copy(customApiEndpoint = it.trim().ifEmpty { null })
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("自定义接口地址（可选）") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = {
+                                apiKeyDraft = it
+                                scope.launch {
+                                    CustomHookBootstrap.requireRepository().updateTranslationConfig { cfg ->
+                                        cfg.copy(customApiKey = it.trim().ifEmpty { null })
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("API Key（仅存本机）") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                    Text("输入框发送双向译目标语种", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("en" to "英文", "ja" to "日文", "ko" to "韩文", "ru" to "俄文").forEach { (code, name) ->
+                            FrostPillChip(
+                                label = name,
+                                selected = translation.inputTranslateTarget.equals(code, ignoreCase = true),
+                                onClick = {
+                                    scope.launch {
+                                        CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(inputTranslateTarget = code) }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = dividerColor)
+                    TranslationSwitch("气泡双语对照（保留原文）", "关闭则直接覆盖原文", translation.keepOriginalText) { checked ->
+                        scope.launch { CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(keepOriginalText = checked) } }
+                    }
+                    TranslationSwitch("输入框「译」键与 Bot 汉化", "输入时显示快捷译键并汉化按钮", translation.showInlineTranslateButton) { checked ->
+                        scope.launch { CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(showInlineTranslateButton = checked) } }
+                    }
+                    TranslationSwitch("官方英文页悬浮「译」层", "仅在未汉化官方二级页显示", translation.showUiFallbackTranslateButton) { checked ->
+                        scope.launch { CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(showUiFallbackTranslateButton = checked) } }
+                    }
+                    TranslationSwitch("OpenCC 繁简自动转换", "自动将繁体内容转为简体中文", translation.enableOpenCC) { checked ->
+                        scope.launch { CustomHookBootstrap.requireRepository().updateTranslationConfig { it.copy(enableOpenCC = checked) } }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FrostIconButton(
+                            label = if (testRunning) "测试中…" else "实时测试",
+                            icon = Icons.Rounded.Translate,
+                            emphasized = true,
+                            enabled = !testRunning,
+                            onClick = {
+                                val mgr = CustomHookBootstrap.getTranslationController()?.getManager() ?: return@FrostIconButton
+                                testRunning = true
+                                testStatus = "正在连接翻译引擎…"
+                                scope.launch {
+                                    val res = mgr.translate("Hello from TeleFrost!", translation, account = currentAccount)
+                                    testRunning = false
+                                    cacheCount = mgr.cacheEntryCount()
+                                    testStatus = res.fold(
+                                        onSuccess = { "✓ [${it.providerUsed.name}] ${it.translatedText}" },
+                                        onFailure = { "✗ 失败：${it.message}" }
+                                    )
+                                }
+                            }
+                        )
+                        FrostIconButton(
+                            label = "清缓存 ($cacheCount)",
+                            icon = Icons.Rounded.DeleteOutline,
+                            onClick = {
+                                CustomHookBootstrap.getTranslationController()?.getManager()?.clearAllCaches()
+                                cacheCount = 0
+                                testStatus = "已清空本地 SQLite 翻译缓存"
+                            }
+                        )
+                    }
+                    if (!testStatus.isNullOrBlank()) {
+                        Text(testStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider(color = dividerColor)
                     Text("账号容量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("最多可添加 20 个账号", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TranslationSwitch(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

@@ -2,6 +2,7 @@ package com.telefrost.customui.tabs
 
 import android.content.Context
 import android.net.Uri
+import com.telefrost.customui.safety.SafetyGuard
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.AndroidUtilities
@@ -18,10 +19,27 @@ internal data class FeedEntry(val channel: TLRPC.Chat, val message: MessageObjec
     val key: String get() = "${message.dialogId}:${message.id}"
 }
 
+internal data class CachedFeedSnapshot(
+    val sources: Set<String>,
+    val entries: List<FeedEntry>,
+    val incomplete: Boolean,
+    val fetchedAtMs: Long,
+    val floodWaitSeconds: Int? = null
+)
+
 internal class FeedData(context: Context, private val account: Int) {
     private val instance = AccountInstance.getInstance(account)
-    private val prefs = context.getSharedPreferences("frost_feed_${instance.userConfig.clientUserId}", Context.MODE_PRIVATE)
+    private val selfId get() = instance.userConfig.clientUserId
+    private val prefs = context.getSharedPreferences("frost_feed_$selfId", Context.MODE_PRIVATE)
     val controller: MessagesController get() = instance.messagesController
+
+    @Volatile
+    var lastFloodWaitSeconds: Int? = null
+        private set
+
+    fun clearFloodWait() {
+        lastFloodWaitSeconds = null
+    }
 
     fun channels(): List<FeedChannel> = ArrayList(controller.allDialogs).mapNotNull { dialog ->
         if (dialog.id >= 0) return@mapNotNull null
@@ -34,6 +52,18 @@ internal class FeedData(context: Context, private val account: Int) {
 
     fun sources(): Set<String> = prefs.getStringSet("sources", emptySet()).orEmpty().toSet()
 
+    fun cachedSnapshot(sources: Set<String>): CachedFeedSnapshot? {
+        val snap = memoryCache[cacheKey()] ?: return null
+        return snap.takeIf { it.sources == sources }
+    }
+
+    fun isSnapshotFresh(snapshot: CachedFeedSnapshot?, nowMs: Long = System.currentTimeMillis()): Boolean =
+        snapshot != null && SafetyGuard.isCacheFresh(snapshot.fetchedAtMs, nowMs, SafetyGuard.DEFAULT_FEED_CACHE_TTL_MS)
+
+    fun saveSnapshot(snapshot: CachedFeedSnapshot) {
+        memoryCache[cacheKey()] = snapshot
+    }
+
     fun resolveChannels(sources: Set<String>): List<TLRPC.Chat> {
         val folders = filters().filter { "folder:${it.id}" in sources }
         return channels().filter { item ->
@@ -45,17 +75,29 @@ internal class FeedData(context: Context, private val account: Int) {
 
     suspend fun resolvePublicChannel(recommendation: FeedRecommendation): TLRPC.Chat? {
         if (!recommendation.canAddToFeed) return null
+        val key = recommendation.username.lowercase()
+        val cachedId = prefs.getLong("pub_chat_$key", 0L)
+        if (cachedId > 0L) {
+            controller.getChat(cachedId)?.takeIf {
+                ChatObject.isChannelAndNotMegaGroup(it) && ChatObject.isPublic(it)
+            }?.let { return it }
+        }
         return suspendCancellableCoroutine { completion ->
             val request = TLRPC.TL_contacts_resolveUsername().apply { username = recommendation.username }
             val connections = instance.connectionsManager
-            val id = connections.sendRequest(request) { result, _ ->
+            val id = connections.sendRequest(request) { result, error ->
+                val flood = SafetyGuard.parseFloodWaitSeconds(error?.text)
                 AndroidUtilities.runOnUIThread {
+                    if (flood != null) lastFloodWaitSeconds = flood
                     if (!completion.isActive) return@runOnUIThread
                     val resolved = result as? TLRPC.TL_contacts_resolvedPeer
                     val peer = resolved?.peer as? TLRPC.TL_peerChannel
                     val chat = resolved?.chats?.firstOrNull { it.id == peer?.channel_id }
                         ?.takeIf { ChatObject.isChannelAndNotMegaGroup(it) && ChatObject.isPublic(it) }
-                    if (chat != null) controller.putChat(chat, false)
+                    if (chat != null) {
+                        controller.putChat(chat, false)
+                        prefs.edit().putLong("pub_chat_$key", chat.id).apply()
+                    }
                     completion.resume(chat)
                 }
             }
@@ -81,9 +123,11 @@ internal class FeedData(context: Context, private val account: Int) {
                 limit = count
             }
             val connections = instance.connectionsManager
-            val id = connections.sendRequest(request) { result, _ ->
+            val id = connections.sendRequest(request) { result, error ->
+                val flood = SafetyGuard.parseFloodWaitSeconds(error?.text)
                 val response = result as? TLRPC.messages_Messages
                 AndroidUtilities.runOnUIThread {
+                    if (flood != null) lastFloodWaitSeconds = flood
                     if (completion.isActive) {
                         val records = response?.let {
                             controller.putUsers(it.users, false)
@@ -97,6 +141,12 @@ internal class FeedData(context: Context, private val account: Int) {
             }
             completion.invokeOnCancellation { connections.cancelRequest(id, true) }
         }
+
+    private fun cacheKey(): String = "$account:$selfId"
+
+    private companion object {
+        val memoryCache = HashMap<String, CachedFeedSnapshot>()
+    }
 }
 
 internal enum class SavedKind(val label: String) {
