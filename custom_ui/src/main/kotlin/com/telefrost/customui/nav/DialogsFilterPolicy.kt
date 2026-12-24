@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import com.telefrost.customui.config.AppMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,7 +92,6 @@ object DialogsFilterPolicy {
     const val TELEGRAM_SERVICE_USER_ID: Long = Tab1DialogMatchPolicy.TELEGRAM_SERVICE_USER_ID
 
     fun shouldHideDialog(
-        appMode: AppMode,
         dialogId: Long,
         folderId: Int,
         isPinned: Boolean,
@@ -206,7 +204,6 @@ class FrostDialogsFilterController : CustomHookBridge.DialogsFilterDelegate {
             null
         }
         return DialogsFilterPolicy.shouldHideDialog(
-            appMode = AppMode.ALL_IN_ONE,
             dialogId = dialogId,
             folderId = folderId,
             isPinned = isPinned,

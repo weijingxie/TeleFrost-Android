@@ -164,25 +164,21 @@ object LayoutDensityPolicy {
                 (defaultHeightPx + COMPACT_DELTA_HEIGHT_DP * oneDpPx).coerceAtLeast(minPx)
             }
             ListDensity.COMFORTABLE -> defaultHeightPx + COMFORTABLE_EXTRA_HEIGHT_DP * oneDpPx
-            ListDensity.SPACIOUS -> defaultHeightPx + (COMFORTABLE_EXTRA_HEIGHT_DP + 4) * oneDpPx
         }
     }
 
     fun cardPaddingDp(density: ListDensity): Int = when (density) {
         ListDensity.COMPACT -> 11
         ListDensity.COMFORTABLE -> 16
-        ListDensity.SPACIOUS -> 18
     }
 
     fun listSpacingDp(density: ListDensity): Int = when (density) {
         ListDensity.COMPACT -> 7
         ListDensity.COMFORTABLE -> 12
-        ListDensity.SPACIOUS -> 14
     }
 
     fun categoryChipHeightDp(density: ListDensity): Float = when (density) {
         ListDensity.COMPACT -> 29f
         ListDensity.COMFORTABLE -> 33f
-        ListDensity.SPACIOUS -> 35f
     }
 }

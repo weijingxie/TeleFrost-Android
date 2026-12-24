@@ -204,6 +204,16 @@ class FrostNavigationController(
         }
     }
 
+    fun switchToTab(targetIndex: Int) {
+        mainHandler.post {
+            val safe = targetIndex.coerceIn(0, FrostTab.COUNT - 1)
+            val p = viewPagerRef?.get()
+            if (p != null && !p.isManualScrolling && !p.isTouch) {
+                p.scrollToPosition(safe)
+            }
+        }
+    }
+
     override fun openAppearanceStudio(activity: Activity) {
         mainHandler.post {
             presentOnLaunchActivity(activity, FrostAppearanceFragment())

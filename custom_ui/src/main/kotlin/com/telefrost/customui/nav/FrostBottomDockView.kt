@@ -23,6 +23,7 @@ import com.telefrost.customui.config.DockStyle
 import com.telefrost.customui.config.PerformanceTier
 import com.telefrost.customui.config.SkinConfig
 import com.telefrost.customui.skin.ContrastGuard
+import com.telefrost.customui.skin.FrostAccentPalette
 import com.telefrost.customui.skin.GlobalWallpaperView
 import com.telefrost.customui.skin.WallpaperCacheManager
 import kotlin.math.abs
@@ -86,8 +87,7 @@ class FrostBottomDockView(
     fun applyState(skin: SkinConfig, isDark: Boolean) {
         currentSkin = skin
         isDarkTheme = isDark
-        val behavior = AppModePolicy.resolve(skin.appMode)
-        visibleByMode = behavior.showBottomDock
+        visibleByMode = true
         updateEffectiveVisibility(animated = false)
         applyLayoutGeometry()
         surfaceView.invalidate()
@@ -358,8 +358,8 @@ class FrostBottomDockView(
                 pillCenterX + indicatorW / 2f,
                 indicatorTop + indicatorH
             )
-            val indicatorAlpha = if (isDarkTheme) 0.22f else 0.14f
-            fillPaint.color = ContrastGuard.withAlpha(accentColor, indicatorAlpha)
+            val indicatorAlpha = if (isDarkTheme) 0.24f else 0.14f
+            fillPaint.color = ContrastGuard.withAlpha(resolveAccentPrimaryInt(), indicatorAlpha)
             canvas.drawRoundRect(indicatorRect, indicatorH / 2f, indicatorH / 2f, fillPaint)
 
             // 3) 1dp Specular inner border highlight (honors borderHighlightEnabled toggle)
@@ -507,6 +507,7 @@ class FrostBottomDockView(
             val textW = badgeTextPaint.measureText(text)
             val badgeH = dp(15f)
             val badgeW = max(badgeH, textW + dp(8f))
+            badgeBgPaint.color = resolveAccentPrimaryInt()
             badgeRect.set(cx - badgeW / 2f, cy - badgeH / 2f, cx + badgeW / 2f, cy + badgeH / 2f)
             canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgeBgPaint)
             val fm = badgeTextPaint.fontMetrics
@@ -515,11 +516,11 @@ class FrostBottomDockView(
         }
 
         private fun resolveAccentColor(): Int {
-            return try {
-                Color.parseColor(currentSkin.accent.primaryHex)
-            } catch (_: Throwable) {
-                Color.parseColor("#4A90E2")
-            }
+            return FrostAccentPalette.resolveInts(currentSkin.accent.primaryHex, isDarkTheme).foregroundTintInt
+        }
+
+        private fun resolveAccentPrimaryInt(): Int {
+            return FrostAccentPalette.resolveInts(currentSkin.accent.primaryHex, isDarkTheme).primaryInt
         }
 
         private fun blendColors(from: Int, to: Int, ratio: Float): Int {

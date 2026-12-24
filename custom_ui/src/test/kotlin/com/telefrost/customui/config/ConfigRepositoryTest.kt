@@ -40,8 +40,8 @@ class ConfigRepositoryTest {
 
         repo.updateSkinConfig { current ->
             current.copy(
-                appMode = AppMode.MINIMALIST,
                 performanceTier = PerformanceTier.TIER_STATIC_BLUR,
+                accent = current.accent.copy(primaryHex = "#EC4899", useDynamicMaterialYou = false),
                 glass = current.glass.copy(navBlurRadiusDp = 128, surfaceAlpha = 2.0f)
             )
         }
@@ -64,7 +64,7 @@ class ConfigRepositoryTest {
         }
 
         val updatedSkin = repo.skinConfigFlow.first()
-        assertEquals(AppMode.MINIMALIST, updatedSkin.appMode)
+        assertEquals("#EC4899", updatedSkin.accent.primaryHex)
         assertEquals(PerformanceTier.TIER_STATIC_BLUR, updatedSkin.performanceTier)
         assertEquals(64, updatedSkin.glass.navBlurRadiusDp)
         assertEquals(1.0f, updatedSkin.glass.surfaceAlpha, 0.0001f)

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.telefrost.customui.skin.FrostAccentPalette
 import com.telefrost.customui.skin.FrostGlassCard
 import dev.chrisbanes.haze.HazeState
 
@@ -184,6 +185,15 @@ fun CuratedChannelsCard(
     onOpenChannel: (CuratedChannelItem) -> Unit,
     onQuickSearchKeyword: ((String) -> Unit)? = null
 ) {
+    val accentTint = remember(accent, darkTheme) {
+        val hex = String.format("#%06X", (0xFFFFFF and android.graphics.Color.argb(
+            255,
+            (accent.red * 255).toInt(),
+            (accent.green * 255).toInt(),
+            (accent.blue * 255).toInt()
+        )))
+        FrostAccentPalette.resolveInts(hex, darkTheme).foregroundTint
+    }
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     var selectedCategory by remember { mutableStateOf(CuratedCategory.AI_INTEL) }
     val activeItems = remember(selectedCategory) { CuratedChannelCatalog.byCategory(selectedCategory) }
@@ -211,7 +221,7 @@ fun CuratedChannelsCard(
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = if (darkTheme) Color(0xFF7DD3FC) else accent,
+                    tint = accentTint,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -350,7 +360,7 @@ fun CuratedChannelsCard(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                         contentDescription = "预览",
-                                        tint = if (darkTheme) Color(0xFFBAE6FD) else accent,
+                                        tint = accentTint,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
@@ -392,7 +402,7 @@ fun CuratedChannelsCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
-                                    tint = if (darkTheme) Color(0xFF7DD3FC) else accent,
+                                    tint = accentTint,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))

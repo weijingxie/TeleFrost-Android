@@ -25,7 +25,7 @@ data class TranslationConfig(
     val customApiEndpoint: String? = null,
     val customApiKey: String? = null,
     val showInlineTranslateButton: Boolean = true,
-    val showUiFallbackTranslateButton: Boolean = true,
+    val showUiFallbackTranslateButton: Boolean = false,
     val keepOriginalText: Boolean = true,
     val enableOpenCC: Boolean = false
 ) {

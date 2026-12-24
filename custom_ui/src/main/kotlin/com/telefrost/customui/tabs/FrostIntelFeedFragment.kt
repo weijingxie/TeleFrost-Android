@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,10 +35,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
@@ -74,12 +79,15 @@ import com.telefrost.customui.discover.CuratedChannelsCard
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.intel.FrostCloudToolboxDrawer
 import com.telefrost.customui.intel.IntelChannelOption
+import com.telefrost.customui.intel.IntelDealClassifier
+import com.telefrost.customui.intel.IntelFeedCategory
 import com.telefrost.customui.intel.IntelFeedItem
 import com.telefrost.customui.intel.IntelFeedRepository
 import com.telefrost.customui.intel.IntelFolderOption
 import com.telefrost.customui.intel.NetdiskLinkParser
 import com.telefrost.customui.skin.FrostGlassCard
 import com.telefrost.customui.skin.LayoutDensityPolicy
+import com.telefrost.customui.skin.rememberFrostAccent
 import com.telefrost.customui.ui.FrostTelegramAvatar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -142,10 +150,9 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
         val dark = remember(skin) { runCatching { Theme.isCurrentThemeDark() }.getOrDefault(true) }
         val primaryText = if (dark) Color.White else Color(0xFF0F172A)
         val secondaryText = if (dark) Color(0xFFD6E2F0) else Color(0xFF475569)
-        val accent = remember(skin.accent.primaryHex) {
-            runCatching { Color(android.graphics.Color.parseColor(skin.accent.primaryHex)) }
-                .getOrDefault(Color(0xFF4A90E2))
-        }
+        val frostAccent = rememberFrostAccent(skin, dark)
+        val accent = frostAccent.primary
+        val accentTint = frostAccent.foregroundTint
         val cardPad = LayoutDensityPolicy.cardPaddingDp(skin.layout.listDensity).dp
         val itemGap = LayoutDensityPolicy.listSpacingDp(skin.layout.listDensity).dp
 
@@ -157,6 +164,8 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
         var feedItems by remember { mutableStateOf<List<IntelFeedItem>>(emptyList()) }
         var isRefreshing by remember { mutableStateOf(false) }
         var searchQuery by remember { mutableStateOf("") }
+        var activeCategory by remember { mutableStateOf(IntelFeedCategory.ALL) }
+        var showWelfareHub by remember { mutableStateOf(false) }
 
         // Per-card in-place translation state
         val translatedMap = remember { mutableStateMapOf<String, String>() }
@@ -200,16 +209,37 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
             reloadFeed(fetchNetwork = true)
         }
 
-        val visibleItems = remember(feedItems, intelCfg.hideReadItems, intelCfg.readItemKeys, searchQuery) {
+        val itemTagsMap = remember(feedItems) {
+            feedItems.associate { item ->
+                item.uniqueKey to IntelDealClassifier.classify(
+                    text = item.bodyText,
+                    channelTitle = item.channelTitle,
+                    extraUrls = item.entityUrls
+                )
+            }
+        }
+
+        val categoryCounts = remember(feedItems, intelCfg.hideReadItems, intelCfg.readItemKeys, itemTagsMap) {
+            val baseTags = feedItems.mapNotNull { item ->
+                val locallyRead = intelCfg.isItemRead(item.dialogId, item.messageId)
+                if (intelCfg.hideReadItems && locallyRead) null else (itemTagsMap[item.uniqueKey].orEmpty())
+            }
+            IntelDealClassifier.countByCategory(baseTags)
+        }
+
+        val visibleItems = remember(feedItems, intelCfg.hideReadItems, intelCfg.readItemKeys, searchQuery, activeCategory, itemTagsMap) {
             val q = searchQuery.trim().lowercase(Locale.ROOT)
             feedItems.filter { item ->
                 val locallyRead = intelCfg.isItemRead(item.dialogId, item.messageId)
                 val hideOk = !intelCfg.hideReadItems || !locallyRead
+                val tags = itemTagsMap[item.uniqueKey].orEmpty()
+                val catOk = IntelDealClassifier.matchesFilter(tags, activeCategory)
                 val qOk = q.isEmpty() ||
                     item.channelTitle.lowercase(Locale.ROOT).contains(q) ||
                     item.bodyText.lowercase(Locale.ROOT).contains(q) ||
-                    item.mediaBadge?.lowercase(Locale.ROOT)?.contains(q) == true
-                hideOk && qOk
+                    item.mediaBadge?.lowercase(Locale.ROOT)?.contains(q) == true ||
+                    tags.any { it.labelZh.lowercase(Locale.ROOT).contains(q) }
+                hideOk && catOk && qOk
             }
         }
 
@@ -314,7 +344,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                             Icon(
                                 imageVector = Icons.Rounded.CloudQueue,
                                 contentDescription = "个人云盘与工具箱",
-                                tint = if (dark) Color(0xFF7DD3FC) else accent,
+                                tint = accentTint,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -432,6 +462,79 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                     }
                 }
 
+                // Category Filter Capsules (全部 / 羊毛 / 白嫖 / 抽奖 / AI 情报 / 好价)
+                item(key = "intel_category_pills") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (cat in IntelFeedCategory.entries) {
+                            val selected = cat == activeCategory
+                            val count = categoryCounts[cat] ?: 0
+                            val pillColor = if (cat == IntelFeedCategory.ALL) accent else Color(cat.badgeColorHex)
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            selected -> pillColor.copy(alpha = if (dark) 0.44f else 0.22f)
+                                            dark -> Color(0x28FFFFFF)
+                                            else -> Color(0x140F172A)
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) pillColor.copy(alpha = 0.85f) else Color(0x22FFFFFF),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { activeCategory = cat }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (count > 0 && cat != IntelFeedCategory.ALL) {
+                                        "${cat.labelZh} $count"
+                                    } else {
+                                        cat.labelZh
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected && !dark) pillColor else primaryText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Collapsible 羊毛 / 白嫖 / 福利抽奖 Quick Hub
+                item(key = "intel_welfare_hub") {
+                    WelfareLotteryQuickCard(
+                        expanded = showWelfareHub || (activeCategory in listOf(IntelFeedCategory.WOOL, IntelFeedCategory.FREEBIE, IntelFeedCategory.GIVEAWAY) && visibleItems.isEmpty()),
+                        hazeState = hazeState,
+                        dark = dark,
+                        accentTint = accentTint,
+                        accentSelectedBg = frostAccent.selectedBg,
+                        accentBorder = frostAccent.borderTint,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onToggleExpand = { showWelfareHub = !showWelfareHub },
+                        onOpenChannel = { username ->
+                            runCatching {
+                                AccountInstance.getInstance(currentAccount).messagesController
+                                    .openByUserName(username, this@FrostIntelFeedFragment, 0)
+                            }.onFailure {
+                                runCatching { Browser.openUrl(context, "https://t.me/$username") }
+                            }
+                        },
+                        onQuickSearchDiscover = { kw ->
+                            CustomHookBootstrap.dispatchDiscoverSearch(kw)
+                        }
+                    )
+                }
+
                 // Empty State
                 if (visibleItems.isEmpty()) {
                     item(key = "intel_empty") {
@@ -509,6 +612,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                         IntelFeedCard(
                             account = currentAccount,
                             item = item,
+                            tags = itemTagsMap[item.uniqueKey].orEmpty(),
                             isRead = isRead,
                             translatedText = translatedText,
                             isTranslating = isTranslating,
@@ -516,6 +620,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
                             hazeState = hazeState,
                             dark = dark,
                             accent = accent,
+                            accentTint = accentTint,
                             primaryText = primaryText,
                             secondaryText = secondaryText,
                             onOpenContext = { openChannelMessage(item.channelId, item.messageId) },
@@ -668,6 +773,7 @@ class FrostIntelFeedFragment : ComposeHostFragment(), MainTabsActivity.TabFragme
 private fun IntelFeedCard(
     account: Int,
     item: IntelFeedItem,
+    tags: List<IntelFeedCategory>,
     isRead: Boolean,
     translatedText: String?,
     isTranslating: Boolean,
@@ -675,6 +781,7 @@ private fun IntelFeedCard(
     hazeState: HazeState,
     dark: Boolean,
     accent: Color,
+    accentTint: Color,
     primaryText: Color,
     secondaryText: Color,
     onOpenContext: () -> Unit,
@@ -737,21 +844,48 @@ private fun IntelFeedCard(
                     .padding(top = 8.dp)
                     .clickable(onClick = onOpenContext)
             ) {
-                if (!item.mediaBadge.isNullOrBlank()) {
-                    Box(
+                if (tags.isNotEmpty() || !item.mediaBadge.isNullOrBlank()) {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(accent.copy(alpha = if (dark) 0.24f else 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = item.mediaBadge,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (dark) Color(0xFF7DD3FC) else accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        for (tag in tags.take(3)) {
+                            val badgeColor = Color(tag.badgeColorHex)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(badgeColor.copy(alpha = if (dark) 0.85f else 0.90f))
+                                    .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            ) {
+                                Text(
+                                    text = tag.labelZh,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (!item.mediaBadge.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accent.copy(alpha = if (dark) 0.24f else 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = item.mediaBadge,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accentTint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -807,7 +941,7 @@ private fun IntelFeedCard(
                         text = if (isTranslating) "正在翻译..." else "中文译文",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (dark) Color(0xFF7DD3FC) else accent
+                        color = accentTint
                     )
                     if (!translatedText.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(3.dp))
@@ -894,7 +1028,7 @@ private fun FeedActionBtn(
     secondaryText: Color,
     onClick: () -> Unit
 ) {
-    val tint = if (highlighted) (if (dark) Color(0xFF7DD3FC) else accent) else secondaryText
+    val tint = if (highlighted) frostFeedActionAccentTint(accent, dark) else secondaryText
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -1053,4 +1187,160 @@ private fun IntelSourcePickerOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun WelfareLotteryQuickCard(
+    expanded: Boolean,
+    hazeState: HazeState,
+    dark: Boolean,
+    accentTint: Color,
+    accentSelectedBg: Color,
+    accentBorder: Color,
+    primaryText: Color,
+    secondaryText: Color,
+    onToggleExpand: () -> Unit,
+    onOpenChannel: (String) -> Unit,
+    onQuickSearchDiscover: (String) -> Unit
+) {
+    val quickChannels = remember {
+        listOf(
+            Triple("baipiaotg", "白嫖线报聚合", Color(0xFF10B981)),
+            Triple("linux_do_channel", "LINUX DO 福利", Color(0xFF0284C7)),
+            Triple("nodeseekg", "NodeSeek 线报", Color(0xFF8B5CF6)),
+            Triple("nodeseekc", "NodeSeek 好价", Color(0xFFF97316)),
+            Triple("hezu2", "合租比价导航", Color(0xFF6366F1)),
+            Triple("MyLuckyStar8_Bot", "幸运星抽奖", Color(0xFFEC4899))
+        )
+    }
+    val hotKeywords = remember {
+        listOf("羊毛", "白嫖", "福利抽奖", "免费额度", "限免", "兑换码", "ChatGPT 拼车", "Muse AI")
+    }
+
+    FrostGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        hazeState = hazeState,
+        darkTheme = dark
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CardGiftcard,
+                    contentDescription = null,
+                    tint = Color(0xFFF472B6),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "羊毛 · 白嫖 · 福利抽奖快捷入口",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryText
+                    )
+                    Text(
+                        text = "一键直达高活跃线报/抽奖助手，或带词跳转搜群全网抓最新",
+                        fontSize = 11.sp,
+                        color = secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = secondaryText,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            if (expanded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    for ((username, label, color) in quickChannels) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(color.copy(alpha = if (dark) 0.28f else 0.14f))
+                                .border(1.dp, color.copy(alpha = 0.58f), RoundedCornerShape(10.dp))
+                                .clickable { onOpenChannel(username) }
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (dark) Color.White else color
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = if (dark) Color.White.copy(alpha = 0.85f) else color,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "搜群直达：", fontSize = 11.sp, color = secondaryText)
+                    for (kw in hotKeywords) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(accentSelectedBg)
+                                .border(1.dp, accentBorder.copy(alpha = 0.4f), CircleShape)
+                                .clickable { onQuickSearchDiscover(kw) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = accentTint,
+                                modifier = Modifier.size(11.5.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(text = kw, fontSize = 11.sp, color = primaryText)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun frostFeedActionAccentTint(accent: Color, dark: Boolean): Color {
+    val hex = String.format(
+        "#%06X",
+        0xFFFFFF and android.graphics.Color.argb(
+            255,
+            (accent.red * 255).toInt(),
+            (accent.green * 255).toInt(),
+            (accent.blue * 255).toInt()
+        )
+    )
+    return com.telefrost.customui.skin.FrostAccentPalette.resolveInts(hex, dark).foregroundTint
 }

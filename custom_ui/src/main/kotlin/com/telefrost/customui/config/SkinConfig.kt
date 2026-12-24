@@ -3,13 +3,6 @@ package com.telefrost.customui.config
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class AppMode {
-    MINIMALIST,
-    ALL_IN_ONE,
-    READER
-}
-
-@Serializable
 enum class AppearancePreset {
     CUSTOM_DARK_PORTRAIT,
     DEEP_FROST,
@@ -31,23 +24,9 @@ enum class DockStyle {
 }
 
 @Serializable
-enum class BubbleStyle {
-    GLASS_ROUNDED,
-    NATIVE_CLASSIC,
-    SOFT_FLAT
-}
-
-@Serializable
-enum class AvatarShape {
-    ROUNDED_SQUARE,
-    CIRCLE
-}
-
-@Serializable
 enum class ListDensity {
     COMPACT,
-    COMFORTABLE,
-    SPACIOUS
+    COMFORTABLE
 }
 
 @Serializable
@@ -85,7 +64,7 @@ data class GlassConfig(
 
 @Serializable
 data class AccentConfig(
-    val useDynamicMaterialYou: Boolean = true,
+    val useDynamicMaterialYou: Boolean = false,
     val primaryHex: String = "#4A90E2"
 ) {
     fun sanitized(): AccentConfig = copy(
@@ -100,29 +79,18 @@ data class AccentConfig(
 @Serializable
 data class LayoutConfig(
     val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
-    val bubbleStyle: BubbleStyle = BubbleStyle.GLASS_ROUNDED,
-    val bubbleCornerRadiusDp: Int = 18,
     val cardCornerRadiusDp: Int = 18,
-    val bubbleMaxWidthRatio: Float = 0.78f,
-    val avatarShape: AvatarShape = AvatarShape.ROUNDED_SQUARE,
     val listDensity: ListDensity = ListDensity.COMFORTABLE
 ) {
     fun sanitized(): LayoutConfig = copy(
-        bubbleCornerRadiusDp = bubbleCornerRadiusDp.coerceIn(0, 32),
-        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(0, 28),
-        bubbleMaxWidthRatio = bubbleMaxWidthRatio.coerceIn(0.50f, 0.95f)
+        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(0, 28)
     )
 }
 
-@Serializable
-data class SkinAssetsConfig(
-    val iconPackId: String = "default",
-    val bubbleDecorationUri: String? = null
-)
-
 /**
- * Matches the SkinConfig JSON schema (.tgskin.zip) specification v1
- * with backwards-compatible Phase B AppearancePreset & container tuning fields.
+ * Streamlined SkinConfig JSON schema.
+ * Dead v1 fields (AppMode, BubbleStyle, AvatarShape, SkinAssetsConfig, SPACIOUS) were removed;
+ * ConfigJson.ignoreUnknownKeys = true guarantees zero-migration upgrade on existing devices.
  */
 @Serializable
 data class SkinConfig(
@@ -130,13 +98,11 @@ data class SkinConfig(
     val id: String = "default_frost_glass",
     val name: String = "清透磨砂",
     val appearancePreset: AppearancePreset = AppearancePreset.DEEP_FROST,
-    val appMode: AppMode = AppMode.ALL_IN_ONE,
     val performanceTier: PerformanceTier = PerformanceTier.TIER_REALTIME_GLASS,
     val wallpaper: WallpaperConfig = WallpaperConfig(),
     val glass: GlassConfig = GlassConfig(),
     val accent: AccentConfig = AccentConfig(),
-    val layout: LayoutConfig = LayoutConfig(),
-    val assets: SkinAssetsConfig = SkinAssetsConfig()
+    val layout: LayoutConfig = LayoutConfig()
 ) {
     fun sanitized(): SkinConfig = copy(
         schemaVersion = if (schemaVersion <= 0) CURRENT_SCHEMA_VERSION else schemaVersion,

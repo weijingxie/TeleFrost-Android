@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.config.AppearancePreset
 import com.telefrost.customui.skin.ContrastGuard
+import com.telefrost.customui.skin.FrostAccentPalette
 import com.telefrost.customui.skin.LayoutDensityPolicy
 import org.telegram.ui.ActionBar.Theme
 
@@ -208,7 +209,8 @@ class FrostTab1CategoryBar(
                 )
             }
             savedTitleView.setTextColor(if (isDark) Color.WHITE else Color.parseColor("#0F172A"))
-            savedActionView.setTextColor(if (isDark) Color.parseColor("#7DD3FC") else accent)
+            val resolved = FrostAccentPalette.resolveInts(CustomHookBootstrap.currentSkinConfig().accent.primaryHex, isDark)
+            savedActionView.setTextColor(resolved.foregroundTintInt)
         }
     }
 
@@ -276,8 +278,7 @@ class FrostTab1CategoryBar(
     }
 
     private fun resolveAccentColor(): Int {
-        return runCatching {
-            Color.parseColor(CustomHookBootstrap.currentSkinConfig().accent.primaryHex)
-        }.getOrDefault(Color.parseColor("#4A90E2"))
+        val isDark = runCatching { Theme.isCurrentThemeDark() }.getOrDefault(true)
+        return FrostAccentPalette.resolveInts(CustomHookBootstrap.currentSkinConfig().accent.primaryHex, isDark).primaryInt
     }
 }

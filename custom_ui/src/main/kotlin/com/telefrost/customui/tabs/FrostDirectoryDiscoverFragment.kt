@@ -88,6 +88,7 @@ import com.telefrost.customui.discover.SearchResultType
 import com.telefrost.customui.host.ComposeHostFragment
 import com.telefrost.customui.skin.FrostGlassCard
 import com.telefrost.customui.skin.LayoutDensityPolicy
+import com.telefrost.customui.skin.rememberFrostAccent
 import com.telefrost.customui.ui.FrostTelegramAvatar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -155,10 +156,10 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
         val dark = remember(skin) { runCatching { Theme.isCurrentThemeDark() }.getOrDefault(true) }
         val primaryText = if (dark) Color.White else Color(0xFF0F172A)
         val secondaryText = if (dark) Color(0xFFD6E2F0) else Color(0xFF475569)
-        val accent = remember(skin.accent.primaryHex) {
-            runCatching { Color(android.graphics.Color.parseColor(skin.accent.primaryHex)) }
-                .getOrDefault(Color(0xFF4A90E2))
-        }
+        val frostAccent = rememberFrostAccent(skin, dark)
+        val accent = frostAccent.primary
+        val accentTint = frostAccent.foregroundTint
+        val pendingQuery by CustomHookBootstrap.pendingDiscoverQuery.collectAsState()
         val cardPad = LayoutDensityPolicy.cardPaddingDp(skin.layout.listDensity).dp
         val itemGap = LayoutDensityPolicy.listSpacingDp(skin.layout.listDensity).dp
 
@@ -320,6 +321,15 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
             }
         }
 
+        LaunchedEffect(pendingQuery) {
+            val q = pendingQuery
+            if (!q.isNullOrBlank()) {
+                CustomHookBootstrap.consumePendingDiscoverQuery()
+                searchInput = q
+                runBotSearch(queryOverride = q)
+            }
+        }
+
         // Compute filtered & sorted directory entries
         val rawDirectoryList = directorySnapshot.listFor(selectedCategory)
         val filteredDirectory = remember(rawDirectoryList, directoryFilter) {
@@ -419,7 +429,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
                                     contentDescription = "管理 Bot",
-                                    tint = if (dark) Color(0xFF7DD3FC) else accent,
+                                    tint = accentTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -464,7 +474,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
-                                    tint = if (dark) Color(0xFF7DD3FC) else accent,
+                                    tint = accentTint,
                                     modifier = Modifier.size(19.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -686,7 +696,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(20.dp),
                                             strokeWidth = 2.2.dp,
-                                            color = if (dark) Color(0xFF7DD3FC) else accent
+                                            color = accentTint
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
@@ -794,6 +804,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                                 SearchResultRow(
                                                     item = item,
                                                     darkTheme = dark,
+                                                    accentTint = accentTint,
                                                     primaryText = primaryText,
                                                     secondaryText = secondaryText,
                                                     onClick = {
@@ -1034,7 +1045,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                     Icon(
                                         imageVector = if (isPinyin) Icons.Rounded.SortByAlpha else Icons.Rounded.Schedule,
                                         contentDescription = "切换排序",
-                                        tint = if (dark) Color(0xFF7DD3FC) else accent,
+                                        tint = accentTint,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -1070,7 +1081,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                                 text = letter.toString(),
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (dark) Color(0xFF93C5FD) else accent
+                                                color = accentTint
                                             )
                                         }
                                     }
@@ -1125,7 +1136,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                 text = letter.toString(),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (dark) Color(0xFF7DD3FC) else accent,
+                                color = accentTint,
                                 modifier = Modifier.padding(start = 6.dp, top = 4.dp)
                             )
                         }
@@ -1137,6 +1148,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                                 hazeState = hazeState,
                                 darkTheme = dark,
                                 accent = accent,
+                                accentTint = accentTint,
                                 primaryText = primaryText,
                                 secondaryText = secondaryText,
                                 onClick = { openDirectoryEntry(entry) }
@@ -1152,6 +1164,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
                             hazeState = hazeState,
                             darkTheme = dark,
                             accent = accent,
+                            accentTint = accentTint,
                             primaryText = primaryText,
                             secondaryText = secondaryText,
                             onClick = { openDirectoryEntry(entry) }
@@ -1256,6 +1269,7 @@ class FrostDirectoryDiscoverFragment : ComposeHostFragment(), MainTabsActivity.T
 private fun SearchResultRow(
     item: ParsedSearchItem,
     darkTheme: Boolean,
+    accentTint: Color,
     primaryText: Color,
     secondaryText: Color,
     onClick: () -> Unit
@@ -1309,7 +1323,7 @@ private fun SearchResultRow(
                         text = item.memberHint,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (darkTheme) Color(0xFF93C5FD) else Color(0xFF2563EB)
+                        color = accentTint
                     )
                 }
             }
@@ -1348,6 +1362,7 @@ private fun DirectoryEntryCard(
     hazeState: HazeState,
     darkTheme: Boolean,
     accent: Color,
+    accentTint: Color,
     primaryText: Color,
     secondaryText: Color,
     onClick: () -> Unit
@@ -1395,7 +1410,7 @@ private fun DirectoryEntryCard(
                             Text(
                                 text = "搜群代理",
                                 fontSize = 10.sp,
-                                color = if (darkTheme) Color(0xFFBAE6FD) else accent,
+                                color = accentTint,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }

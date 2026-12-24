@@ -19,7 +19,7 @@ class TranslationConfigSerializationTest {
               "customApiEndpoint": null,
               "customApiKey": null,
               "showInlineTranslateButton": true,
-              "showUiFallbackTranslateButton": true,
+              "showUiFallbackTranslateButton": false,
               "keepOriginalText": true,
               "enableOpenCC": false
             }
@@ -34,7 +34,7 @@ class TranslationConfigSerializationTest {
         assertNull(decoded.customApiEndpoint)
         assertNull(decoded.customApiKey)
         assertTrue(decoded.showInlineTranslateButton)
-        assertTrue(decoded.showUiFallbackTranslateButton)
+        assertFalse(decoded.showUiFallbackTranslateButton)
         assertTrue(decoded.keepOriginalText)
         assertFalse(decoded.enableOpenCC)
 

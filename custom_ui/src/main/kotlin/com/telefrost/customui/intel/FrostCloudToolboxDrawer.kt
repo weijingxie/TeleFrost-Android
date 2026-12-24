@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.telefrost.customui.skin.FrostAccentPalette
 import kotlinx.coroutines.launch
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.MessageObject
@@ -192,7 +193,7 @@ internal fun FrostCloudToolboxDrawer(
                 Icon(
                     imageVector = Icons.Rounded.CloudQueue,
                     contentDescription = null,
-                    tint = if (dark) Color(0xFF7DD3FC) else accent,
+                    tint = frostDrawerAccentTint(accent, dark),
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -483,7 +484,7 @@ private fun PersonalCloudPane(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "刷新云盘",
-                tint = if (dark) Color(0xFF7DD3FC) else accent,
+                tint = frostDrawerAccentTint(accent, dark),
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -518,7 +519,7 @@ private fun PersonalCloudPane(
                         Icon(
                             imageVector = categoryIcon(item.category),
                             contentDescription = null,
-                            tint = if (dark) Color(0xFF7DD3FC) else accent,
+                            tint = frostDrawerAccentTint(accent, dark),
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -660,7 +661,7 @@ private fun NetdiskExtractorPane(
                                 text = item.provider.labelZh,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (dark) Color(0xFF7DD3FC) else accent
+                                color = frostDrawerAccentTint(accent, dark)
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
@@ -761,7 +762,7 @@ private fun QuickMemoPane(
             Icon(
                 imageVector = Icons.Rounded.EditNote,
                 contentDescription = null,
-                tint = if (dark) Color(0xFF7DD3FC) else accent,
+                tint = frostDrawerAccentTint(accent, dark),
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -840,7 +841,7 @@ private fun QuickMemoPane(
             text = "查看全部历史备忘 →",
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (dark) Color(0xFF7DD3FC) else accent,
+            color = frostDrawerAccentTint(accent, dark),
             modifier = Modifier.clickable(onClick = onOpenSaved)
         )
     }
@@ -871,7 +872,7 @@ private fun DownloadsAndCachePane(
             Icon(
                 imageVector = Icons.Rounded.CleaningServices,
                 contentDescription = null,
-                tint = if (dark) Color(0xFF7DD3FC) else accent,
+                tint = frostDrawerAccentTint(accent, dark),
                 modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -1057,4 +1058,17 @@ private fun categoryIcon(cat: CloudFileCategory): ImageVector = when (cat) {
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+private fun frostDrawerAccentTint(accent: Color, dark: Boolean): Color {
+    val hex = String.format(
+        "#%06X",
+        0xFFFFFF and android.graphics.Color.argb(
+            255,
+            (accent.red * 255).toInt(),
+            (accent.green * 255).toInt(),
+            (accent.blue * 255).toInt()
+        )
+    )
+    return FrostAccentPalette.resolveInts(hex, dark).foregroundTint
 }

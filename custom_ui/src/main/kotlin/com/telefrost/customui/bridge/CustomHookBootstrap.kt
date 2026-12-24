@@ -15,7 +15,6 @@ import com.telefrost.customui.nav.FrostNavigationController
 import com.telefrost.customui.skin.AppearancePresetPolicy
 import com.telefrost.customui.skin.FrostDefaultWallpaper
 import com.telefrost.customui.skin.FrostThemeInterceptor
-import com.telefrost.customui.skin.SkinDebugReceiver
 import com.telefrost.customui.skin.WallpaperCacheManager
 import com.telefrost.customui.translate.FrostTranslationController
 import com.telefrost.customui.translate.SqliteTranslationCacheStore
@@ -76,6 +75,22 @@ object CustomHookBootstrap {
 
     private val _discoverSearchConfig = MutableStateFlow(DiscoverSearchConfig())
     val discoverSearchConfig: StateFlow<DiscoverSearchConfig> = _discoverSearchConfig.asStateFlow()
+
+    private val _pendingDiscoverQuery = MutableStateFlow<String?>(null)
+    val pendingDiscoverQuery: StateFlow<String?> = _pendingDiscoverQuery.asStateFlow()
+
+    fun dispatchDiscoverSearch(keyword: String) {
+        val clean = keyword.trim()
+        if (clean.isEmpty()) return
+        _pendingDiscoverQuery.value = clean
+        navigationController?.switchToTab(com.telefrost.customui.nav.FrostTab.DISCOVER.index)
+    }
+
+    fun consumePendingDiscoverQuery(): String? {
+        val q = _pendingDiscoverQuery.value
+        _pendingDiscoverQuery.value = null
+        return q
+    }
 
     @JvmStatic
     fun install(application: Application) {
@@ -154,9 +169,7 @@ object CustomHookBootstrap {
         }
 
         val appLifecycleDelegate = object : CustomHookBridge.AppLifecycleDelegate {
-            override fun onAppCreated(app: Application) {
-                SkinDebugReceiver.registerIfDebug(app.applicationContext, repo, scope)
-            }
+            override fun onAppCreated(app: Application) = Unit
 
             override fun isInitialized(): Boolean = installed.get()
         }

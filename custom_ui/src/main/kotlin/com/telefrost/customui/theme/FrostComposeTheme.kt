@@ -13,20 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.telefrost.customui.bridge.CustomHookBootstrap
-
-private val DefaultFrostBlue = Color(0xFF4A90E2)
-
-private fun parseHexOrDefault(hex: String, fallback: Color): Color {
-    return try {
-        Color(android.graphics.Color.parseColor(hex))
-    } catch (_: Throwable) {
-        fallback
-    }
-}
+import com.telefrost.customui.skin.rememberFrostAccent
 
 /**
- * Material 3 Compose theme wired directly to live TeleFrost SkinConfig tokens
- * (Material You dynamic color toggle + custom primary accent hex).
+ * Material 3 Compose theme wired directly to FrostGram's 7-color accent palette.
+ * Material You override defaults to OFF so selected Blue/Cyan/Purple/Pink/Red/Green/Amber
+ * accents always stay crisp and unified across Android 12+ devices.
  */
 @Composable
 fun FrostComposeTheme(
@@ -35,7 +27,7 @@ fun FrostComposeTheme(
 ) {
     val skin by CustomHookBootstrap.skinConfig.collectAsState()
     val context = LocalContext.current
-    val accentColor = parseHexOrDefault(skin.accent.primaryHex, DefaultFrostBlue)
+    val resolvedAccent = rememberFrostAccent(skin, darkTheme)
 
     val colorScheme = when {
         skin.accent.useDynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -46,14 +38,16 @@ fun FrostComposeTheme(
             }
         }
         darkTheme -> darkColorScheme(
-            primary = accentColor,
-            onPrimary = Color(0xFF0A1D33),
+            primary = resolvedAccent.primary,
+            onPrimary = resolvedAccent.onPrimary,
+            secondary = resolvedAccent.bright,
             surface = Color(0xFF141B24),
             background = Color.Transparent
         )
         else -> lightColorScheme(
-            primary = accentColor,
-            onPrimary = Color.White,
+            primary = resolvedAccent.primary,
+            onPrimary = resolvedAccent.onPrimary,
+            secondary = resolvedAccent.lightText,
             surface = Color(0xFFF6F9FC),
             background = Color.Transparent
         )

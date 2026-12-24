@@ -4110,9 +4110,9 @@ public class ChatActivity extends BaseFragment implements
                     if (!getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId(), true)) {
                         updateTopPanel(true);
                     }
-                // [CUSTOM-HOOK-START: bot inline keyboard translate actions]
-                } else if (id == 9901 || id == 9902) {
-                    if (getParentActivity() != null) org.telegram.messenger.CustomHookBridge.getBotUiHook().onChatTranslateBotAction(getParentActivity(), ChatActivity.this, id == 9902);
+                // [CUSTOM-HOOK-START: merged single bot inline keyboard translate action]
+                } else if (id == 9901) {
+                    if (getParentActivity() != null) org.telegram.messenger.CustomHookBridge.getBotUiHook().onChatTranslateBotAction(getParentActivity(), ChatActivity.this, true);
                 // [CUSTOM-HOOK-END]
                 } else if (id == call || id == video_call) {
                     if (currentUser != null && getParentActivity() != null) {
@@ -4523,9 +4523,8 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
-            // [CUSTOM-HOOK-START: bot translate menu items]
-            headerItem.lazilyAddSubItem(9901, R.drawable.msg_translate, "译本页 Bot 按钮");
-            headerItem.lazilyAddSubItem(9902, R.drawable.msg_translate, "Bot 中文镜像面板");
+            // [CUSTOM-HOOK-START: merged single bot translate menu item]
+            headerItem.lazilyAddSubItem(9901, R.drawable.msg_translate, "翻译 Bot 按钮");
             // [CUSTOM-HOOK-END]
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));

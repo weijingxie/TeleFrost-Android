@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.telefrost.customui.config.DiscoverSearchConfig
 import com.telefrost.customui.config.SearchBotProfile
+import com.telefrost.customui.skin.FrostAccentPalette
 
 /**
  * Full-featured modal overlay for managing Tab 3 search @bots, Tab 1 zero-pollution toggles,
@@ -83,6 +84,15 @@ fun FrostSearchBotManagerModal(
     val borderCol = if (darkTheme) Color(0x38FFFFFF) else Color(0x220F172A)
     val primaryText = if (darkTheme) Color.White else Color(0xFF0F172A)
     val secondaryText = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
+    val accentTint = remember(accent, darkTheme) {
+        val hex = String.format("#%06X", (0xFFFFFF and android.graphics.Color.argb(
+            255,
+            (accent.red * 255).toInt(),
+            (accent.green * 255).toInt(),
+            (accent.blue * 255).toInt()
+        )))
+        FrostAccentPalette.resolveInts(hex, darkTheme).foregroundTint
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Bots, 1 = Ad Blacklist
     var newBotUsername by remember { mutableStateOf("") }
@@ -374,7 +384,7 @@ fun FrostSearchBotManagerModal(
                             Icon(
                                 imageVector = if (isDefault) Icons.Rounded.CheckCircle else Icons.Rounded.SmartToy,
                                 contentDescription = null,
-                                tint = if (isDefault) (if (darkTheme) Color(0xFF7DD3FC) else accent) else secondaryText,
+                                tint = if (isDefault) accentTint else secondaryText,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -392,7 +402,7 @@ fun FrostSearchBotManagerModal(
                                     Text(
                                         text = "@${bot.username}",
                                         fontSize = 12.sp,
-                                        color = if (darkTheme) Color(0xFF93C5FD) else accent,
+                                        color = accentTint,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

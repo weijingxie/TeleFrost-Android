@@ -38,7 +38,21 @@ internal data class ThemeKeyIds(
     val actionBarDefaultIcon: Int,
     val windowBackgroundWhiteGrayText3: Int = -1,
     val windowBackgroundWhiteGrayText4: Int = -1,
-    val chatsDate: Int = -1
+    val chatsDate: Int = -1,
+    // Native accent keys dynamically tinted by FrostAccentPreset (blue/cyan/purple/pink/red/green/amber)
+    val chatsUnreadCounter: Int = -1,
+    val featuredStickersAddButton: Int = -1,
+    val switchTrackChecked: Int = -1,
+    val checkboxSquareBackground: Int = -1,
+    val radioBackgroundChecked: Int = -1,
+    val windowBackgroundWhiteBlueHeader: Int = -1,
+    val windowBackgroundWhiteBlueText: Int = -1,
+    val windowBackgroundWhiteBlueText2: Int = -1,
+    val windowBackgroundWhiteBlueText3: Int = -1,
+    val windowBackgroundWhiteBlueText4: Int = -1,
+    val dialogButton: Int = -1,
+    val chatMessageLinkIn: Int = -1,
+    val actionBarActionModeDefaultIcon: Int = -1
 ) {
     companion object {
         fun fromTelegramTheme(): ThemeKeyIds = ThemeKeyIds(
@@ -60,7 +74,20 @@ internal data class ThemeKeyIds(
             actionBarDefaultIcon = Theme.key_actionBarDefaultIcon,
             windowBackgroundWhiteGrayText3 = Theme.key_windowBackgroundWhiteGrayText3,
             windowBackgroundWhiteGrayText4 = Theme.key_windowBackgroundWhiteGrayText4,
-            chatsDate = Theme.key_chats_date
+            chatsDate = Theme.key_chats_date,
+            chatsUnreadCounter = Theme.key_chats_unreadCounter,
+            featuredStickersAddButton = Theme.key_featuredStickers_addButton,
+            switchTrackChecked = Theme.key_switchTrackChecked,
+            checkboxSquareBackground = Theme.key_checkboxSquareBackground,
+            radioBackgroundChecked = Theme.key_radioBackgroundChecked,
+            windowBackgroundWhiteBlueHeader = Theme.key_windowBackgroundWhiteBlueHeader,
+            windowBackgroundWhiteBlueText = Theme.key_windowBackgroundWhiteBlueText,
+            windowBackgroundWhiteBlueText2 = Theme.key_windowBackgroundWhiteBlueText2,
+            windowBackgroundWhiteBlueText3 = Theme.key_windowBackgroundWhiteBlueText3,
+            windowBackgroundWhiteBlueText4 = Theme.key_windowBackgroundWhiteBlueText4,
+            dialogButton = Theme.key_dialogButton,
+            chatMessageLinkIn = Theme.key_chat_messageLinkIn,
+            actionBarActionModeDefaultIcon = Theme.key_actionBarActionModeDefaultIcon
         )
     }
 }
@@ -82,12 +109,35 @@ internal data class FrostThemePalette(
     val chatComposeBg: Int,
     val pinnedOverlayBg: Int,
     val modalBg: Int,
-    val modalGrayBg: Int
+    val modalGrayBg: Int,
+    val accentPrimary: Int = 0xFF4A90E2.toInt(),
+    val accentForeground: Int = 0xFF7DD3FC.toInt()
 ) {
     fun resolveOverride(colorKey: Int, originalColor: Int): Int? {
         if (!active) return null
 
         val alphaMask = originalColor and 0xFF000000.toInt()
+
+        // Global native Telegram accent tinting (zero extra hooks in TMessagesProj)
+        if (colorKey >= 0) {
+            when (colorKey) {
+                keys.chatsUnreadCounter,
+                keys.featuredStickersAddButton,
+                keys.switchTrackChecked,
+                keys.checkboxSquareBackground,
+                keys.radioBackgroundChecked -> return (accentPrimary and 0x00FFFFFF) or alphaMask
+
+                keys.windowBackgroundWhiteBlueHeader,
+                keys.windowBackgroundWhiteBlueText,
+                keys.windowBackgroundWhiteBlueText2,
+                keys.windowBackgroundWhiteBlueText3,
+                keys.windowBackgroundWhiteBlueText4,
+                keys.dialogButton,
+                keys.chatMessageLinkIn,
+                keys.actionBarActionModeDefaultIcon -> return (accentForeground and 0x00FFFFFF) or alphaMask
+            }
+        }
+
         return when (colorKey) {
             keys.windowBackgroundWhite -> windowBgWhite
             keys.windowBackgroundGray -> windowBgGray
@@ -159,6 +209,8 @@ internal data class FrostThemePalette(
                 sdkInt = sdkInt
             )
 
+            val resolvedAccent = FrostAccentPalette.resolveInts(skin.accent.primaryHex, isDarkTheme)
+
             // Pure Black AMOLED preset: wallpaper disabled, crisp pure-black canvas + elevated cards
             if (skin.appearancePreset == AppearancePreset.PURE_BLACK_AMOLED) {
                 return FrostThemePalette(
@@ -173,7 +225,9 @@ internal data class FrostThemePalette(
                     chatComposeBg = 0xFF090C11.toInt(),
                     pinnedOverlayBg = 0xFF0E131B.toInt(),
                     modalBg = 0xFF10151E.toInt(),
-                    modalGrayBg = 0xFF0B0F16.toInt()
+                    modalGrayBg = 0xFF0B0F16.toInt(),
+                    accentPrimary = resolvedAccent.primaryInt,
+                    accentForeground = resolvedAccent.foregroundTintInt
                 )
             }
 
@@ -227,7 +281,9 @@ internal data class FrostThemePalette(
                 chatComposeBg = ContrastGuard.withAlpha(base, composeAlpha),
                 pinnedOverlayBg = ContrastGuard.withAlpha(base, pinnedAlpha),
                 modalBg = ContrastGuard.withAlpha(base, modalAlpha),
-                modalGrayBg = ContrastGuard.withAlpha(base, modalGrayAlpha)
+                modalGrayBg = ContrastGuard.withAlpha(base, modalGrayAlpha),
+                accentPrimary = resolvedAccent.primaryInt,
+                accentForeground = resolvedAccent.foregroundTintInt
             )
         }
     }
@@ -284,7 +340,8 @@ class FrostThemeInterceptor(
         val densityChanged = currentSkin.layout.listDensity != skin.layout.listDensity
         val presetOrUriChanged = currentSkin.appearancePreset != skin.appearancePreset ||
             currentSkin.wallpaper.globalUri != skin.wallpaper.globalUri ||
-            currentSkin.wallpaper.chatOverrideUri != skin.wallpaper.chatOverrideUri
+            currentSkin.wallpaper.chatOverrideUri != skin.wallpaper.chatOverrideUri ||
+            currentSkin.accent.primaryHex != skin.accent.primaryHex
         currentSkin = skin
         if (skin.appearancePreset != AppearancePreset.PURE_BLACK_AMOLED) {
             wallpaperCache.ensureLoaded(skin, currentDarkTheme) { loaded ->
