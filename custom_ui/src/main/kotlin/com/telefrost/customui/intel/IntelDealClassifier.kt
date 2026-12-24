@@ -44,7 +44,8 @@ object IntelDealClassifier {
     private val AI_KEYWORDS = listOf(
         "chatgpt", "openai", "gpt-4", "gpt-5", "gpt4", "gpt5", "gemini", "claude", "anthropic",
         "deepseek", "muse ai", "muse", "llm", "大模型", "人工智能", "ai情报", "ai资讯", "ai新闻",
-        "midjourney", "sora", "codex", "cursor", "windsurf", "copilot", "api额度", "提示词", "prompt"
+        "midjourney", "sora", "codex", "cursor", "windsurf", "copilot", "api额度", "api 额度",
+        "公益api", "公益 api", "免费api", "免费 api", "中转站", "提示词", "prompt"
     )
 
     private val DEAL_KEYWORDS = listOf(
