@@ -208,7 +208,7 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("搜群组、频道、资源或关键词") },
+                        placeholder = { Text("搜群组、频道或资源", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = accent) },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
@@ -485,7 +485,7 @@ class FrostDirectoryFragment : ComposeHostFragment() {
                         value = filter,
                         onValueChange = { filter = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("在当前${kind.label}中筛选名称或 @用户名") },
+                        placeholder = { Text("筛选${kind.label}名称或 @用户名", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (filter.isNotEmpty()) {

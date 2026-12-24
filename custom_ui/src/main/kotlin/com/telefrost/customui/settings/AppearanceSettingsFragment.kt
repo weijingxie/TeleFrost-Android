@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Restore
@@ -102,6 +102,7 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.PhotoCropActivity
 
 class AppearanceSettingsFragment : ComposeHostFragment() {
+    override fun shouldSuppressTranslateOverlay(): Boolean = true
     private val repository get() = CustomHookBootstrap.requireRepository()
 
     @Composable
@@ -180,8 +181,8 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
                 // 2. Accent Color Picker
                 FrostSectionCard(
                     title = "主题强调色",
-                    subtitle = if (config.accent.useDynamicMaterialYou) "当前跟随系统 Material You 取色" else "自定义冰霜强调色",
-                    icon = Icons.Rounded.ColorLens
+                    subtitle = if (config.accent.useDynamicMaterialYou) "当前跟随系统 Material You 取色" else "当前色值：${config.accent.primaryHex.uppercase()}",
+                    icon = Icons.Rounded.Contrast
                 ) {
                     Row(
                         modifier = Modifier
@@ -393,7 +394,7 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(186.dp)
+                .height(228.dp)
                 .clip(RoundedCornerShape(radius))
                 .border(
                     1.dp,
@@ -728,6 +729,7 @@ class AppearanceSettingsFragment : ComposeHostFragment() {
 }
 
 class AdvancedSettingsFragment : ComposeHostFragment() {
+    override fun shouldSuppressTranslateOverlay(): Boolean = true
     @Composable
     override fun Content() {
         val config by CustomHookBootstrap.skinConfig.collectAsState()

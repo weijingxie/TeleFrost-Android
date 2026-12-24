@@ -24,6 +24,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.telefrost.customui.bridge.CustomHookBootstrap
 import com.telefrost.customui.theme.FrostComposeTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -169,9 +170,15 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
             }
             else -> Unit
         }
+        if (shouldSuppressTranslateOverlay()) {
+            CustomHookBootstrap.getTranslationController()?.onFrostCustomPageResumed(this)
+        }
     }
 
+    protected open fun shouldSuppressTranslateOverlay(): Boolean = false
+
     override fun onPause() {
+        CustomHookBootstrap.getTranslationController()?.onFrostCustomPagePaused(this)
         if (!lifecycleDestroyed) {
             when (lifecycleRegistry.currentState) {
                 Lifecycle.State.RESUMED -> {
@@ -188,6 +195,7 @@ abstract class ComposeHostFragment @JvmOverloads constructor(
     }
 
     override fun onFragmentDestroy() {
+        CustomHookBootstrap.getTranslationController()?.onFrostCustomPagePaused(this)
         activeComposeView?.disposeComposition()
         activeComposeView = null
         if (!lifecycleDestroyed) {

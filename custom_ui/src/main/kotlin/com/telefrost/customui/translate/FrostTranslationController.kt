@@ -56,6 +56,18 @@ class FrostTranslationController(
     @Volatile
     private var currentTopClassName: String? = null
 
+    private val activeFrostPages = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+
+    fun onFrostCustomPageResumed(page: Any) {
+        activeFrostPages.add(page)
+        mainHandler.post { updateFallbackOverlayVisibility() }
+    }
+
+    fun onFrostCustomPagePaused(page: Any) {
+        activeFrostPages.remove(page)
+        mainHandler.post { updateFallbackOverlayVisibility() }
+    }
+
     private var launchActivityRef: WeakReference<Activity>? = null
     private var fallbackOverlayRef: WeakReference<FrostUiFallbackOverlay>? = null
 
@@ -414,7 +426,9 @@ class FrostTranslationController(
     private fun updateFallbackOverlayVisibility() {
         val top = currentTopClassName.orEmpty()
         val simpleName = top.substringAfterLast('.')
-        val isFrostCustomPage = top.contains("com.telefrost.customui.") || simpleName in FROST_CHINESE_PAGES
+        val isFrostCustomPage = activeFrostPages.isNotEmpty() ||
+            top.contains("com.telefrost.customui.") ||
+            simpleName in FROST_CHINESE_PAGES
         val isSecondaryOfficialPage = currentStackSize >= 2 &&
             !top.endsWith("ChatActivity") &&
             !top.endsWith("MainTabsActivity") &&

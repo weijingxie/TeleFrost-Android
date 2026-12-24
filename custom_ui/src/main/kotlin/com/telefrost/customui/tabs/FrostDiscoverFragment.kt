@@ -499,7 +499,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
 
         FrostSectionCard(
             title = "推荐频道与抽奖",
-            subtitle = "已核实在线 $totalCount 个 · 好羊毛 / 白嫖 / 抽奖 / AI",
+            subtitle = "$totalCount 个精选 · 羊毛 / 白嫖 / 抽奖 / AI",
             icon = Icons.Rounded.AutoAwesome,
             trailing = {
                 Box(
@@ -565,7 +565,7 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                         }
                         list.forEach { rec ->
                             val isAdded = rec.sourceKey in selectedSources
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
@@ -578,37 +578,72 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                         RoundedCornerShape(14.dp)
                                     )
                                     .clickable { parentActivity?.let { Browser.openUrl(it, rec.url) } }
-                                    .padding(horizontal = 11.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                FrostMonogramAvatar(icon = categoryIcon(category), tint = color, size = 38.dp)
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        rec.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    FrostMonogramAvatar(icon = categoryIcon(category), tint = color, size = 38.dp)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            "@${rec.username}",
-                                            fontSize = 11.sp,
-                                            color = color,
-                                            fontWeight = FontWeight.Medium
+                                            rec.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        if (rec.subscriberHint.isNotBlank()) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
                                             Text(
-                                                "· ${rec.subscriberHint}",
-                                                fontSize = 10.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                "@${rec.username}",
+                                                fontSize = 11.sp,
+                                                color = color,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                            if (rec.subscriberHint.isNotBlank()) {
+                                                Text(
+                                                    "· ${rec.subscriberHint}",
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
+                                    }
+                                    if (rec.canAddToFeed) {
+                                        FrostIconButton(
+                                            label = if (isAdded) "已加入" else "加入",
+                                            icon = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
+                                            emphasized = !isAdded,
+                                            onClick = { toggleSource(rec) }
+                                        )
+                                    } else {
+                                        FrostIconButton(
+                                            label = "打开",
+                                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                            onClick = { parentActivity?.let { Browser.openUrl(it, rec.url) } }
+                                        )
+                                    }
+                                }
+                                Text(
+                                    rec.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (rec.tags.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         rec.tags.forEach { tag ->
                                             val tagColor = when (tag) {
                                                 "含抽奖", "抽奖" -> Color(0xFFA78BFA)
@@ -619,27 +654,6 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                                             FrostTagBadge(tag, tagColor)
                                         }
                                     }
-                                    Text(
-                                        rec.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (rec.canAddToFeed) {
-                                    FrostIconButton(
-                                        label = if (isAdded) "已加入" else "加入",
-                                        icon = if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add,
-                                        emphasized = !isAdded,
-                                        onClick = { toggleSource(rec) }
-                                    )
-                                } else {
-                                    FrostIconButton(
-                                        label = "打开",
-                                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                                        onClick = { parentActivity?.let { Browser.openUrl(it, rec.url) } }
-                                    )
                                 }
                             }
                         }

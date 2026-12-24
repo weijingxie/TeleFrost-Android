@@ -48,9 +48,11 @@ internal data class FrostAccentSwatch(val name: String, val hex: String, val col
 
 internal val frostAccentSwatches: List<FrostAccentSwatch> = listOf(
     FrostAccentSwatch("冰青", "#38BDF8", Color(0xFF38BDF8)),
-    FrostAccentSwatch("极光蓝", "#60A5FA", Color(0xFF60A5FA)),
+    FrostAccentSwatch("极光青", "#22D3EE", Color(0xFF22D3EE)),
+    FrostAccentSwatch("蔚蓝", "#60A5FA", Color(0xFF60A5FA)),
     FrostAccentSwatch("星云紫", "#A78BFA", Color(0xFFA78BFA)),
     FrostAccentSwatch("薄荷绿", "#34D399", Color(0xFF34D399)),
+    FrostAccentSwatch("青黛", "#0D9488", Color(0xFF0D9488)),
     FrostAccentSwatch("暖阳橙", "#FB923C", Color(0xFFFB923C))
 )
 
