@@ -98,43 +98,54 @@ class FrostDiscoverFragment : ComposeHostFragment() {
         var sources by remember(repo) { mutableStateOf(repo.sources()) }
         var read by remember(repo) { mutableStateOf(repo.seen()) }
         var hideRead by remember(repo) { mutableStateOf(repo.hideSeen()) }
+        var showRecommendations by remember(repo) { mutableStateOf(sources.isEmpty()) }
         var sourceEditor by remember { mutableStateOf(false) }
         var toolbox by remember { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
         var loading by remember { mutableStateOf(false) }
         var incomplete by remember { mutableStateOf(false) }
         var feed by remember(repo) { mutableStateOf(emptyList<FeedEntry>()) }
+        var loadedSources by remember(repo) { mutableStateOf(emptySet<String>()) }
         val translations = remember(repo) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
         val translating = remember(repo) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
 
         LaunchedEffect(repo, sources, refresh, appearanceTick) {
             if (sources.isEmpty()) {
                 feed = emptyList()
+                loadedSources = emptySet()
                 incomplete = false
                 loading = false
                 return@LaunchedEffect
             }
             loading = true
-            val selected = repo.resolveChannels(sources)
+            val recommended = feedRecommendations.values.flatten().filter { it.sourceKey in sources }
+            val publicChannels = coroutineScope {
+                recommended.map { entry ->
+                    async { withTimeoutOrNull(10_000) { repo.resolvePublicChannel(entry) } }
+                }.awaitAll()
+            }
+            val selected = (repo.resolveChannels(sources) + publicChannels.filterNotNull()).distinctBy { it.id }
             val queue = Semaphore(4)
             val response = coroutineScope {
                 selected.map { channel ->
                     async {
                         queue.withPermit {
-                            val messages = withTimeoutOrNull(15_000) { repo.history(channel.dialog.id, count = 12) }
-                            val cached = repo.controller.dialogMessage[channel.dialog.id].orEmpty()
-                            (messages ?: cached).filter { !it.isSponsored && it.id > 0 }.map { FeedEntry(channel.chat, it) } to
+                            val dialogId = -channel.id
+                            val messages = withTimeoutOrNull(15_000) { repo.history(dialogId, count = 12) }
+                            val cached = repo.controller.dialogMessage[dialogId].orEmpty()
+                            (messages ?: cached).filter { !it.isSponsored && it.id > 0 }.map { FeedEntry(channel, it) } to
                                 (messages == null)
                         }
                     }
                 }.awaitAll()
             }
-            incomplete = response.any { it.second }
+            incomplete = publicChannels.any { it == null } || response.any { it.second }
             feed = response.flatMap { it.first }.distinctBy { it.key }.sortedByDescending { it.message.messageOwner.date }
+            loadedSources = sources
             loading = false
         }
 
-        val visibleFeed = feed.filter { !hideRead || it.key !in read }
+        val visibleFeed = if (loadedSources == sources) feed.filter { !hideRead || it.key !in read } else emptyList()
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             FrostTabPanel(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Row(
@@ -161,10 +172,19 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
             ) {
+                item {
+                    RecommendationPanel(showRecommendations, sources, { showRecommendations = !showRecommendations }) { recommendation ->
+                        val key = recommendation.sourceKey
+                        val next = if (key in sources) sources - key else sources + key
+                        repo.saveSources(next)
+                        sources = next
+                    }
+                }
                 val status = when {
+                    sources.isEmpty() -> null
                     loading -> "正在更新情报…"
-                    sources.isEmpty() -> "在「来源」中选择频道或文件夹。"
-                    incomplete -> "部分来源暂不可用，显示已缓存的最新消息。"
+                    incomplete && visibleFeed.isEmpty() -> "推荐频道或其他来源暂不可用，可点「刷新」重试。"
+                    incomplete -> "部分来源暂不可用。"
                     feed.isEmpty() -> "所选来源暂无新消息。"
                     visibleFeed.isEmpty() -> "已隐藏全部已读情报。"
                     else -> null
@@ -243,10 +263,50 @@ class FrostDiscoverFragment : ComposeHostFragment() {
     }
 
     @Composable
+    private fun RecommendationPanel(
+        expanded: Boolean,
+        selected: Set<String>,
+        toggleExpanded: () -> Unit,
+        toggleSource: (FeedRecommendation) -> Unit
+    ) {
+        FrostTabPanel {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("推荐频道", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = toggleExpanded) { Text(if (expanded) "收起" else "展开") }
+            }
+            if (expanded) {
+                feedRecommendations.forEach { (category, recommendations) ->
+                    Text(category, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    recommendations.forEach { recommendation ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).clickable {
+                                parentActivity?.let { Browser.openUrl(it, recommendation.url) }
+                            }.padding(vertical = 8.dp)) {
+                                Text(recommendation.title, style = MaterialTheme.typography.titleSmall)
+                                Text(recommendation.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (recommendation.sourceKey in selected) {
+                                TextButton(onClick = { toggleSource(recommendation) }) { Text("移除") }
+                            } else {
+                                FilledTonalButton(onClick = { toggleSource(recommendation) }) { Text("添加") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun SourceEditor(repo: FeedData, current: Set<String>, dismiss: () -> Unit, save: (Set<String>) -> Unit) {
         var selected by remember { mutableStateOf(current) }
         val folders = repo.filters().map { "folder:${it.id}" to it.name }
         val channels = repo.channels().map { "channel:${it.chat.id}" to it.chat.title }
+        val recommendations = feedRecommendations.values.flatten()
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text("情报来源") },
@@ -260,7 +320,13 @@ class FrostDiscoverFragment : ComposeHostFragment() {
                     items(channels) { (id, title) -> SourceRow(title.orEmpty(), id in selected) {
                         selected = if (id in selected) selected - id else selected + id
                     } }
-                    if (channels.isEmpty() && folders.isEmpty()) item { Text("当前账号还没有可选的频道或文件夹。") }
+                    item { Text("推荐频道", style = MaterialTheme.typography.titleSmall) }
+                    items(recommendations) { recommendation ->
+                        val key = recommendation.sourceKey
+                        SourceRow(recommendation.title, key in selected) {
+                            selected = if (key in selected) selected - key else selected + key
+                        }
+                    }
                 }
             },
             confirmButton = { TextButton({ save(selected) }) { Text("保存") } },

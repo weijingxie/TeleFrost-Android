@@ -34,14 +34,32 @@ internal class FeedData(context: Context, private val account: Int) {
 
     fun sources(): Set<String> = prefs.getStringSet("sources", emptySet()).orEmpty().toSet()
 
-    fun resolveChannels(sources: Set<String>): List<FeedChannel> {
+    fun resolveChannels(sources: Set<String>): List<TLRPC.Chat> {
         val folders = filters().filter { "folder:${it.id}" in sources }
         return channels().filter { item ->
             "channel:${item.chat.id}" in sources || folders.any {
                 it.includesDialog(instance, item.dialog.id, item.dialog, true)
             }
-        }
+        }.map { it.chat }
     }
+
+    suspend fun resolvePublicChannel(recommendation: FeedRecommendation): TLRPC.Chat? =
+        suspendCancellableCoroutine { completion ->
+            val request = TLRPC.TL_contacts_resolveUsername().apply { username = recommendation.username }
+            val connections = instance.connectionsManager
+            val id = connections.sendRequest(request) { result, _ ->
+                AndroidUtilities.runOnUIThread {
+                    if (!completion.isActive) return@runOnUIThread
+                    val resolved = result as? TLRPC.TL_contacts_resolvedPeer
+                    val peer = resolved?.peer as? TLRPC.TL_peerChannel
+                    val chat = resolved?.chats?.firstOrNull { it.id == peer?.channel_id }
+                        ?.takeIf { ChatObject.isChannelAndNotMegaGroup(it) && ChatObject.isPublic(it) }
+                    if (chat != null) controller.putChat(chat, false)
+                    completion.resume(chat)
+                }
+            }
+            completion.invokeOnCancellation { connections.cancelRequest(id, true) }
+        }
 
     fun saveSources(next: Set<String>) = prefs.edit().putStringSet("sources", next).apply()
     fun seen(): Set<String> = prefs.getStringSet("seen", emptySet()).orEmpty().toSet()
