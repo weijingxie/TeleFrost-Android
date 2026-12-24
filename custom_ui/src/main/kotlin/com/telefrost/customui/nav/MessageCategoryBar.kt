@@ -120,7 +120,7 @@ internal class MessageCategoryBar(
         (getChildAt(1) as? TextView)?.apply {
             setTextColor(accentColor)
             background = GradientDrawable().apply {
-                cornerRadius = dp(17f)
+                cornerRadius = dp(17f).toFloat()
                 setColor(ContrastGuard.withAlpha(accentColor, if (dark) 0.14f else 0.10f))
                 setStroke(dp(1f), ContrastGuard.withAlpha(accentColor, if (dark) 0.38f else 0.28f))
             }
@@ -131,7 +131,7 @@ internal class MessageCategoryBar(
             chip.setTextColor(if (chip.isSelected) activeText else foreground)
             chip.background = if (chip.isSelected) {
                 GradientDrawable().apply {
-                    cornerRadius = dp(17f)
+                    cornerRadius = dp(17f).toFloat()
                     setColor(selectedBg)
                     setStroke(dp(1f), selectedBorder)
                 }
